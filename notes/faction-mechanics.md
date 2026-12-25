@@ -38,7 +38,8 @@
 
 ### 2.1 Waaagh! Generation & Scaling
 - **Income Multiplier** (`OrkResourceBroker$$GetWaaaghIncomeModifier` @ `0x1834B75D0`):
-  - Returns `1.0 + BattleSlot.WaaaghIncomeModifier` (`+0x88 -> +0x6C`).
+  - Returns `1.0 + BattleSlot.ScenarioModifiers.AllWaaaghIncomeValue` (`+0x88 -> +0x6C`).
+- **Waaagh! Meter**: the UI (`WaaaghModuleViewModel$$SetAmount` @ `0x180B4ABF0`) reads 7 tiers from `MainResourceConfig + 0x40`; the shipped thresholds are `0–5–10–18–28–40–55–70`.
 - **Damage Threshold Rewards** (`OrkResourceBroker$$Plan` @ `0x1834B7F60`):
   - Evaluates `WaaaghDamageThresholdModel` entries against `_totalWaaaghDamage` (`+0x28`), granting Waaagh! (`resource type 3`, reason `10`) when thresholds are crossed.
 - **Veterancy Level-Up Rewards** (`OrkResourceBroker$$OnVeterancyLevelGained` @ `0x1834B78B0`):

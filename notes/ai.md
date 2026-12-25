@@ -1,10 +1,17 @@
-# Dawn of War IV — AI Architecture & Mechanics
+# Dawn of War IV — Skirmish AI
+
+*How the AI plans, what each difficulty changes, how each faction plays, and where it is weak.*
 
 ## TL;DR
 
-- **Two-tier planner + utility/search hybrid**: `AISystem` (`KingArt.BattleLib.AI.AISystem`) staggers both `Prepare(tick)` (`0x18355E650`) and `Plan()` (`0x18355E7D0`) across AI slots (`tick % plannerCount == i`). `SkirmishAIPlanner` (`KingArt.BattleLib.AI.SkirmishAIPlanner`) combines a `Blackboard`, `ControlGraph` influence/threat grid, `PurchaseScheduler` utility agents, `TacticalPlanner` (Hill-function combat predictor), and `BranchAndBoundPlanFinder` / `ExhaustivePlanFinder`. (A separate HypECS `TacticalBehaviourSystem` @ `0x1835FBC30` with 49 `*ConsiderationSystem`s serves Campaign/BattlePlan scripted behaviors.)
-- **Map & Fog of War**: `TerritoryControlSystem$$UpdateControl` (`0x1836018B0`), `StrategicAreaHandler$$FindThreats` (`0x183646AF0`), and `AttackTargetOverseer$$SetEnemyStructureUtilities` (`0x18361B680`) read all units/structures with **no Fog of War check**. However, `AttackClusterSolver$$IsKnown` (`0x18361AE90`) gates offensive attack clustering using a soft heuristic (positive AI influence, frontline distance, or dropzone proximity) rather than querying `FogOfWarSystem`.
-- **Difficulty scaling**: Driven by per-`GamePhase` `DifficultySettings` (`KingArt.BattleLib.AI.DifficultySettings`), `AutoAbilitySystem$$ApplySkirmishDifficulty` (`0x183548810`), and `Battle$$ApplyGameDifficultyBuffs` (`0x1830C7DB0`). Shipped configs (`notes/game-config-values.md`) show Hard has zero income cheats and empty `BlockedResourcesAmount`, while Very Hard gets **+50%** income in `UltraEarly` and **+85%** Req/Power (**+75%** Dominion for Necrons) from `Early` onward.
+- **How it plans**: each AI has a strategic planner (`SkirmishAIPlanner`) with a `Blackboard`, a threat and influence map (`ControlGraph`), purchasing agents (`PurchaseScheduler`), a combat predictor (`TacticalPlanner`), and a search for the best set of tasks (`BranchAndBoundPlanFinder` / `ExhaustivePlanFinder`). AI players take turns: one plans per tick. A separate `TacticalBehaviourSystem` (`0x1835FBC30`, 49 `*ConsiderationSystem`s) runs scripted campaign behavior.
+- **What it sees**: threat, defense and structure scoring ignore fog of war. Attack planning uses a softer rule based on influence and nearby zones, not real vision.
+- **Difficulty**: Hard has no income bonus. Very Hard gets **+50%** income at the very start, then **+85%** Requisition and Power (**+75%** Dominion for Necrons).
+- **It doesn't understand counters**: every unit is reduced to one strength number, `rating * health`. Armor type, anti-tank versus anti-infantry, and melee versus ranged are never considered, in fights or in production.
+- **It spreads its fire** across targets nobody is attacking yet, instead of finishing weak squads.
+- **Faction logic is uneven**: AdMech, Necrons and Space Marines have dedicated agents. Orks have none, not even for Waaagh!.
+
+Ideas for improving it are in the [AI mod design](../mod-designs/ai.md).
 
 ---
 
@@ -95,25 +102,116 @@
 
 ---
 
-## 4. Concrete Quirks & Exploitable Behaviors
+## 4. How It Measures Strength
 
-1. **Asymmetric "Soft FoW" vs. Omniscient Defense/Economy**:
-   - `TerritoryControlSystem$$UpdateControl` (`0x1836018B0`), `StrategicAreaHandler$$FindThreats` (`0x183646AF0`), and `AttackTargetOverseer$$SetEnemyStructureUtilities` (`0x18361B680`) have **no FoW checks**.
-   - Offensive clustering in `AttackClusterSolver$$IsKnown` (`0x18361AE90`) uses a soft heuristic (`ControlGraph$$GetInfluence > 0`, `IsCloseToKnownZone`, or `IsCloseToDrop`).
-2. **Staggered `Prepare` & `Plan` Ticks**:
-   - Both `AISystem$$Prepare` (`0x18355E650`) and `AISystem$$Plan` (`0x18355E7D0`) stagger across `plannerCount` (`tick % plannerCount == i`), multiplying cooldowns like `_nextPurchaseCooldown = 10` by `plannerCount`.
-3. **Anti-Focus-Fire Target Spreading**:
-   - `AttackTargetDistribution$$TryGetRedistributedAttackTarget` (`0x1834DCC90`) explicitly prefers the closest enemy with `0` current attackers before falling back to nearest enemy — actively spreading damage instead of finishing low-HP squads.
-4. **Listening Post Priority Bias**:
-   - `AttackTargetOverseer$$SetEnemyStructureUtilities` (`0x18361B680`) assigns a fixed utility (`+0x1C0`) to all enemy listening posts regardless of FoW.
-5. **Unretreatable "Fight to Death" Units**:
-   - `CombatRetreatTaskForce$$Validate` (`0x183648550`) strips `UnitSettings.FightToDeath` units (`0x183628800`), preventing them from ever being assigned to `CombatRetreatTask`.
+### 4.1 Strength & Rating Formula (`SkirmishUnitStatus`)
+- **`SkirmishUnitStatus$$GetStrength`** (`0x183644AF0`):
+  - Returns `rating * GetHealthRatio(entityId)` (for armed structures, `rating` comes from structure simulation data `+0x28`).
+- **`SkirmishUnitStatus$$GetUnitRating`** (`0x183644EC0`):
+  - Starts from `UnitSimulationData.Rating` (or `+0x80` if `>= 0`).
+  - Iterates completed entity upgrades (`UpgradeSystem$$TryGetEntityUpgrades`, status `== 2`): accumulates additive `RatingAdditive` (`+0x34`) and multiplicative `RatingMultiplier` (`+0x38`).
+  - Queries `VeterancySystem` (`Battle + 0x88`): linearly interpolates `1.0 .. maxFactionVetMult` by `level / maxLevel` using per-faction constants (`+0x1C4` SpaceMarine, `+0x1C8` Ork, `+0x1CC` Necron, `+0x1D0` AdMech).
+  - Final rating = `(int)(baseRating * totalMultiplier) + totalAdditive`.
+- **`TerritoryControlSystem$$UpdateControl`** (`0x1836018B0`) feeds this scalar `strength` and `TryGetThreatRange` into `ControlGraph$$AddInfluence` (`0x183554FA0`) and `ControlGraph$$AddThreat` (`0x183555070`).
+- **Implication**: A 500-rating anti-infantry squad and a 500-rating anti-tank squad are mathematically indistinguishable in `ControlGraph`, `TacticalPlanner`, and `UtilityCalculator`.
+
+### 4.2 What Target Scoring Looks At
+- **`TacticalPlanner$$PredictEffectiveStrength`** (`0x1835B0D60`) & **`EffectiveStrengthFunction`** (`0x1835B14F0`): Takes only scalar strengths (`fighterStrengthAccu`, `fighterToDeathStrengthAccu`, `backupStrengthAccu`, `timedBackupStrengthAccu`, `targetStrength`).
+- **`UtilityCalculator$$ComputeAttackUtilityCache`** (`0x18364FC00`): Populates `AttackUtilityCache` (`SpatialUtility` `+0x0`, `ThreatUtility` `+0x4`, `HealthUtility` `+0x8`, `UnitCombatStatus` `+0xC`: `Strength`, `IsInCombat`, `IsFightingSuicidal`, `TimeToArrival`) using only:
+  1. `ComputeUnitCombatStatus` (`0x183650070`): distance, weapon range, line-of-sight (`HasAttackTargetInRangeAndLineOfSight`), `IsInCombat`, and `MakeSuicidal`.
+  2. `GetSpatialUtility` (`0x183651300`): travel time.
+  3. `GetThreatUtility` (`0x183652020`): local `ControlGraph` threat ratio.
+  4. `GetAttackHealthUtility` (`0x183652850`): unit HP ratio.
+- **`AttackTargetDistribution$$TryGetRedistributedAttackTarget`** (`0x1834DCC90`): Picks the closest target with `0` attackers (fallback: nearest target) — zero armor/weapon-counter or low-HP focus-fire logic.
+- `PurchaseLord$$CollectCompositionOptions` (`0x183673B50`) ignores matchups in the same way when choosing what to build (section 6.2).
 
 ---
 
-## Verification Log (5-Loop Audit)
-- **Loop 1 (VA/offset/formula audit)**: Caught and fixed **two major formula errors** from the initial pass: (1) `CombatRetreatTask` (`0x183650D80`) and `RetreatTask` (`0x183650AE0`) compute threat-adjusted Time-to-Death `Health / ((threat + 1) * IncomingDamage)` (confirmed via `CombatRetreatTaskForce` `+0x40`/`+0x48` and `RetreatTaskForce` `+0x38`/`+0x3C` in `dump.cs`), NOT `IncomingDamage / Health` or `noDamageTime`; (2) `TacticalPlanner$$PredictOutcome` (`0x1835B1230`) divides by `fighterStrengthAccu + backupStrengthAccu` (excluding `fighterToDeathStrengthAccu`), NOT `fighterStrength + targetStrength`.
-- **Loop 2 (Callee depth)**: Decompiled `Battle$$ComputeTick` (`0x1830C0BC0`), `AISystem$$Plan` (`0x18355E7D0`), `TacticalPlanner$$PredictOutcomeInCombat` (`0x1835B12B0`), `AttackTargetAction$$Execute` (`0x1831BDB50`), and `AttackTargetDistribution$$TryGetRedistributedAttackTarget` (`0x1834DCC90`). Confirmed `AISystem$$Plan` staggers `Plan()` across `plannerCount` ticks, and discovered `AttackTargetDistribution`'s anti-focus-fire spreading.
-- **Loop 3 (Shipped data cross-check)**: Cross-checked against `notes/game-config-values.md` (`TickRate = 16`, `BlockedResourcesAmount = []` on Hard/VH, VH `+50%/+85%/+75%` income buffs, Story/Easy player buffs, `auto_ability_difficulty_config` zeroed delays on H/VH).
-- **Loop 4 (Adversarial falsification)**: Checked all 49 `*ConsiderationSystem`s in `KingArt.BattleLib.AI` and confirmed `TacticalBehaviourSystem` (`0x1835FBC30`) is separate from `SkirmishAIPlanner`'s `AttackTargetAction -> AttackTargetOrder -> AttackTargetDistribution` path.
-- **Loop 5 (Polish)**: Verified all VAs/offsets, and integrated exact findings.
+## 5. Faction Logic
+
+### 5.1 Adeptus Mechanicus (`Faction == 4`)
+- **`NoosphereNetworkAgent$$Plan`** (`0x1836659F0`):
+  - Guards on `*(int*)(Blackboard + 0x150) == 4`.
+  - Collects owned Noosphere range providers (`FillOwnedNoosphereNetworkRangeProviders`), strips disconnected ones (`NoosphereNetworkSystem$$IsInNetwork`), runs `CollectDiconnectedPointProviders` (`0x1836661A0`), and scores relay placements via `GetConnectivityUtility` (`0x183667170`).
+- **`GamePhaseADM$$GetBuildingUpgradeOptionUtility`** (`0x183657820`): Faction-specific building upgrade scorer.
+- **Weakness**: Reactive — only bridges disconnected nodes rather than proactively pushing Noosphere coverage toward contested VPs/frontlines.
+
+### 5.2 Necrons (`Faction == 3`)
+- **`ResurrectionAgent$$Plan`** (`0x18366D2E0`) & **`SetResurrections`** (`0x18366D910`):
+  - Scans recoverable unit identifiers, checks `CanProduceUnitToResurrect` (`0x18366DC90`), and queues resurrections directly in `PurchaseScheduler$$Execute` (`0x183676060`). This **bypasses `TryChooseBestAgent` utility competition**, though it is still gated by the top-of-method `_nextPurchaseCooldown > 0` early return.
+- **`SteeleAgent$$SetAgentActiveStatus`** (`0x18366E740`) & **`GetOptionUtilityValue`** (`0x18366F260`):
+  - Sets `_isActive = (_steelesInConstruction.Count == 0)` (`+0x80`), hard-capping Necron AI to **1 Stele under construction at a time**.
+  - Scores placements via `GetOptionStabilityUtility` (`0x18366F6F0`), `GetOptionContributionUtility` (`0x18366F800`), `GetHqDistanceUtility` (`0x18366FA10`), `ControlGraph$$GetAge`, and `GetOptionThreatUtility`.
+- **`GamePhaseNEC$$GetBuildingUpgradeOptionUtility`** (`0x183657AD0`): Pure time-to-afford Hill curve (`sqrt(1 / (1 + (t / t0)^p))`).
+- **Weakness**: One-Stele-at-a-time cap plus `ControlGraph$$GetAge` and threat penalties keep Necron Dominion expansion slow and conservative.
+
+### 5.3 Space Marines (`Faction == 1`)
+- **`DropStratagemAgent$$SetReadyToExecute`** (`0x1836553A0`) & **`BombardmentStratagemAgent$$SetReadyToExecute`** (`0x183654760`):
+  - Wait for `BattleObserver$$IsLargeAttackActive` (`0x18361C8E0`), run `Vectrics.Circle$$FindOptimalCircle` over attacker positions (fallback: attacker centroid), and legalize via `AsyncMeshCollisionModel$$Legalize`.
+- **`DeployPlanner$$Plan`** (`0x18363AE20`) & **`TryFindSuitableBattle`** (`0x18363B370`): Deploys reservists only into active large battles where `!IsTargetRetreating`.
+- **`GamePhaseSPM$$GetBuildingUpgradeOptionUtility`** (`0x183657B70`): Boosts utility (`+0x100`/`+0x104`) when an upgraded building unlocks planned/considered units (`CanUpgradedBuildingProduceUnit`).
+- **Weakness**: Drops/reserves land on the existing engagement centroid rather than flanking enemy artillery/backlines, and never deploy proactively to capture unguarded points.
+
+### 5.4 Orks (`Faction == 2`)
+- **No Dedicated Macro/Waaagh! Agent**: Only `GamePhaseORK` (`0x183658ED0`–`0x183659010`) exists for phase transitions; Waaagh! abilities and Ork economy use generic `AutoAbilitySystem` and `PurchaseScheduler`.
+- **Weakness**: With no melee-vs-ranged matchup awareness in `UtilityCalculator` and no coordinated Waaagh! charge trigger, Ork AI trickles melee mobs into ranged killzones and pops Waaagh! without massing.
+
+---
+
+## 6. Weak Spots
+
+### 6.1 One Purchase Every `10 * plannerCount` Ticks
+- **Evidence**:
+  - `PurchaseScheduler$$ExecuteBestPurchase` (`0x183676DA0`) sets `*(int*)(this + 0x70) = 10` (`_nextPurchaseCooldown`).
+  - `PurchaseScheduler$$Execute` (`0x183676060`) decrements `_nextPurchaseCooldown` by 1 and returns early (also gating `ResurrectionAgent$$SetResurrections`!).
+  - `AISystem$$Plan` (`0x18355E7D0`) only invokes `planner.Plan()` when `Battle.CurrentTick % plannerCount == i`.
+- **Impact**: At `TickRate = 16`, each AI can make at most one purchase every **20 ticks (`1.25s`) with 2 AI players**, **40 ticks (`2.5s`) with 4**, or **80 ticks (`5.0s`) with 8**, regardless of banked resources or idle production buildings.
+
+### 6.2 No Counter-Building
+- **Evidence**:
+  - `CombatUnitAgent$$ChooseNextSpawn` (`0x183660CE0`) -> `GetFilteredWhitelist` (`0x183660E50`) filters `GamePhase.UnitWhitelist` only by `AbstractUnitAgent$$CanProduceUnit`.
+  - `PurchaseLord$$TryChooseNextUnit` (`0x183672920`) -> `CollectCompositionOptions` (`0x183673B50`) -> `ChooseCompositionRandomly` (`0x1836744C0`, using `Blackboard.Random` at `+0x168`) chooses compositions purely from static `GamePhase` weights and tier guaranteed-pick counters.
+- **Impact**: The AI never inspects enemy armor classes or unit types (e.g., massed vehicles vs. infantry) to bias production toward counters.
+
+### 6.3 Money Held Back on Medium and Below
+- `PurchaseScheduler$$CanPayResources` (`0x1836777C0`) -> `ApplyBlockedResources` (`0x183677950`) adds `BlockedResourcesAmount` to every cost check, so easier AIs sit on unspent resources (section 2.1). It is empty on Hard and Very Hard.
+
+### 6.4 Tech Locked to Game Phases
+- **Evidence**: `GamePhaseSimulationData` (`0x18360C8F0`) hard-defines `UnitWhitelist` (`+0x58`), `MaxCompositionTier` (`+0x68`), `DesiredProductionStructures` (`+0x88`), `DesiredBuildingUpgrades` (`+0x98`), and `RequiredUnitUpgrades` (`+0xA8`), updated only on phase transitions in `Blackboard$$SetGamePhase` (`0x183629E30`).
+- **Impact**: `ResearchAgent$$Plan` (`0x183669F00`), `BuildingUpgradeAgent$$Plan` (`0x18365F850`), and `UnitUpgradeAgent$$Plan` (`0x183670190`) cannot dynamically pivot outside the current `GamePhase` whitelist.
+
+### 6.5 Trickling Into Fights
+- **Evidence**:
+  - `CombatTaskForceBuilder$$WithinExhaustiveSearchLimit` (`0x183632D10`) switches from `BuildExhaustive` (`0x183632D80`) to `BuildTactical` (`0x183632F50`) / `BuildStrategic` (`0x183633140`) when unit/task combinations exceed the limit.
+  - `BuildTactical` caps search depth (`+0x34` / `+0x3C`), and `TrySelectCoreTeam` (`0x183633470`) greedily adds units until `PredictOutcome` (`0x1835B1230`) reaches threshold (`+0x54`) or marginal utility drops below `1.0`.
+  - `BranchAndBoundPlanFinder$$Search` (`0x18362F240`) aborts early (`Stats + 0x28 = 1`) once `_workBudget` (`+0x58`) is hit after finding any complete plan (`_hasCompletePlan` at `+0x60`).
+- **Impact**: In large mid/late-game battles, search truncates early and sends under-strength task forces piecemeal into entrenched enemies.
+
+### 6.6 Spread Fire and No Micro
+- **Evidence**:
+  - `AttackAssignment$$Update` (`0x183612410`) dispatches `AttackTargetAction` (`0x1831BD220`) -> `AttackTargetOrder$$Init` (`0x1834F0EC0`), which calls `AttackTargetDistribution$$DistributeAttackTargets` (`0x1834DA3E0`) and `TryGetRedistributedAttackTarget` (`0x1834DCC90`).
+  - `TryGetRedistributedAttackTarget` (`0x1834DCC90`) explicitly picks the **closest enemy with `0` attackers first**, falling back to nearest enemy by squared distance — with **zero HP, armor, or damage-type check**.
+  - `AttackAssignment` has no kiting or directional cover-seeking logic (unlike Campaign's `TacticalBehaviourSystem` @ `0x1835FBC30`).
+- **Impact**: AI spreads fire across healthy squads instead of eliminating low-HP squads to reduce incoming DPS, and fails to kite melee threats with ranged units.
+
+### 6.7 Late Retreats
+- **Evidence**:
+  - `UtilityCalculator$$ComputeUtility(CombatRetreatTask)` (`0x183650D80`) computes per-unit threat-adjusted Time-to-Death `_health[i] / ((normalizedThreat + 1.0) * _incomingDamage[i])` (`CombatRetreatTaskForce` `+0x48` / `+0x40`), clamps to `[0, 1]`, and **averages** across the task force.
+  - `CombatRetreatTaskForce$$Validate` (`0x183648550`) removes any unit where `Blackboard$$UnitFightsToDeath` (`0x183628800`) is true.
+  - `UtilityCalculator$$ComputeUtility(RetreatTask)` (`0x183650AE0`) only evaluates single-unit task forces (`Count == 1`, `IncomingDamage > 0` at `+0x38`, valid retreat ability at `+0x2C != -1`).
+- **Impact**: In multi-unit groups, one focused-down squad's low TTD is diluted by healthy squadmates' high TTD, delaying retreat; `FightToDeath` units are never retreated even under lethal fire.
+
+### 6.8 Uneven Fog-of-War Rules
+- `TerritoryControlSystem$$UpdateControl` (`0x1836018B0`), `StrategicAreaHandler$$FindThreats` (`0x183646AF0`) and `AttackTargetOverseer$$SetEnemyStructureUtilities` (`0x18361B680`) have **no fog-of-war checks**: defense and economy planning see everything.
+- Attacks are more limited: `AttackClusterSolver$$IsKnown` (`0x18361AE90`) only accepts enemy clusters where `ControlGraph$$GetInfluence > 0`, `IsCloseToKnownZone`, or `IsCloseToDrop`.
+- `SetEnemyStructureUtilities` also gives every enemy listening post a fixed utility (`+0x1C0`), seen or not.
+
+---
+
+## Verification Log
+- **Formulas corrected**: both retreat tasks use threat-adjusted time-to-death, `Health / ((threat + 1) * IncomingDamage)`, not `IncomingDamage / Health`. `PredictOutcome` divides by `fighterStrengthAccu + backupStrengthAccu`, not `fighterStrength + targetStrength`. The purchase cooldown is `10 * plannerCount` ticks, not 10.
+- **Claim corrected**: `ResurrectionAgent` skips the utility competition but still waits for `_nextPurchaseCooldown`.
+- **Followed into called methods**: `Battle$$ComputeTick` (`0x1830C0BC0`), `PredictOutcomeInCombat` (`0x1835B12B0`), the attack chain down to `TryGetRedistributedAttackTarget` (`0x1834DCC90`), `GetUnitRating` (`0x183644EC0`), and the Necron and Space Marine building scorers (`0x183657AD0`, `0x183657B70`).
+- **Checked against shipped settings**: difficulty flags, income bonuses, player buffs and auto-ability delays ([config values](game-config-values.md)).
+- **Tried to disprove**: `AttackUtilityCache` and `AttackTargetDistribution` contain no armor or weapon-counter fields, `CollectCompositionOptions` and `ChooseCompositionRandomly` (`0x1836744C0`) contain no enemy-counter logic, and none of the 49 consideration systems feed the skirmish planner.
+- **Faction IDs**: `SpaceMarine = 1`, `Ork = 2`, `Necron = 3`, `AdeptusMechanicus = 4`.

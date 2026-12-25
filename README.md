@@ -6,7 +6,7 @@ How does the retreat path get chosen? Does a second builder help? What does Very
 
 A few examples:
 
-- **A second builder adds nothing.** Only one builder counts per structure. ([curiosities](notes/curiosities.md))
+- **A second builder adds nothing.** Only one builder counts per structure. ([map and economy](notes/map-and-economy-mechanics.md))
 - **Capturing with more squads isn't faster.** The game uses the fastest squad present and ignores the rest. ([map and economy](notes/map-and-economy-mechanics.md))
 - **Armor and invulnerability saves don't stack.** Each hit uses whichever is better. ([hidden bonuses](notes/hidden-bonuses.md))
 - **Hard AI gets no income bonus; Very Hard does.** Up to +85% Requisition and Power. ([config values](notes/game-config-values.md))
@@ -21,31 +21,28 @@ Every note opens with a short summary, so you can stop there or read on for the 
 | Note | What it covers |
 |---|---|
 | [Controls](notes/controls.md) | Selection, hotkeys, control groups, camera, and which orders can be queued with Shift |
-| [Combat math and hidden bonuses](notes/hidden-bonuses.md) | Armor, saves, accuracy, cover, melee, and which mechanics don't exist |
+| [Combat and hidden bonuses](notes/hidden-bonuses.md) | Armor, saves, accuracy, cover, melee, vision and stealth, and which mechanics don't exist |
 | [Faction mechanics](notes/faction-mechanics.md) | Space Marines, Orks, Necrons and Adeptus Mechanicus |
-| [Map and economy](notes/map-and-economy-mechanics.md) | Capturing, victory points, reinforcing, veterancy, and income tax |
-| [Curiosities](notes/curiosities.md) | Repairs, refunds, upkeep, vision, and other surprises |
+| [Map and economy](notes/map-and-economy-mechanics.md) | Capturing, victory points, income tax, upkeep, refunds, building, reinforcing and veterancy |
 
-**Skirmish AI**
-
-| Note | What it covers |
-|---|---|
-| [How the AI works](notes/ai.md) | Planning, difficulty levels, and what it can see through fog of war |
-| [AI by faction](notes/ai-factions-and-counters.md) | What each faction's AI does, and why it doesn't build counters |
-| [Improving the AI](notes/ai-improvements.md) | Its weak spots, and where a mod could hook in |
-
-**Engine and modding**
+**How the game works inside**
 
 | Note | What it covers |
 |---|---|
-| [Pathfinding](notes/pathfinding.md) | Navigation, steering, avoidance and formations |
-| [Retreat pathing](notes/retreat-pathing.md) | Why squads retreat through enemies, and a possible fix |
-| [Performance overview](notes/performance.md) | What slows down late-game battles |
-| [Performance deep dive](notes/performance-deep.md) | The specific bottlenecks, ranked |
-| [Performance mod design](notes/perf-mod-design.md) | A design for a performance mod (not built) |
+| [Skirmish AI](notes/ai.md) | How it plans, what each difficulty changes, how each faction plays, and its weak spots |
+| [Movement and retreat](notes/pathfinding.md) | Pathfinding, steering, formations, and why squads retreat through enemies |
+| [Engine and performance](notes/performance.md) | Threads, what slows down big battles, performance settings, and launch flags |
 | [Config values](notes/game-config-values.md) | Selected game settings and AI difficulty values |
 
-The retreat fix became a prototype mod with its own repository: [DoW4-SafeRetreat](https://github.com/NewbornAI/DoW4-SafeRetreat).
+## Mod designs
+
+Plans for mods based on the notes, kept in [`mod-designs/`](mod-designs). Feel free to pick one up.
+
+| Design | Goal | Status |
+|---|---|---|
+| [Retreat fix](mod-designs/retreat.md) | Retreat around the enemy army, not through it | Prototype in [DoW4-SafeRetreat](https://github.com/NewbornAI/DoW4-SafeRetreat) |
+| [Better skirmish AI](mod-designs/ai.md) | An AI that counters, focuses fire and spends faster | Ideas only |
+| [Performance mod](mod-designs/performance.md) | Smoother large battles | Design only |
 
 ## How far to trust this
 

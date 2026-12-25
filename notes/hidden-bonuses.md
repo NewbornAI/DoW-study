@@ -1,4 +1,4 @@
-# Dawn of War IV — Combat Math & Hidden Bonuses
+# Dawn of War IV — Combat Math, Vision & Hidden Bonuses
 
 *Decompiled from `GameAssembly.dll` (`KingArt.BattleLib.Public.dll`, `Assembly-CSharp.dll`, `KingArt.GameConfig.Public.dll`) and cross-checked against shipped `game_settings.xml` (see `notes/game-config-values.md`).*
 
@@ -10,6 +10,7 @@
 - **Stat Stacking Formula**: `RelativeModifier` + `VolatileRelativeModifier` stack **additively**, while `MultiplicativeModifier` + `VolatileMultiplicativeModifier` stack **multiplicatively**, with sign-flip clamping to `0` (`FinalizeValueWithVolatileModifierBurst$$Execute` @ `0x1815789E0`).
 - **Hidden Combat Modifiers**: Shooting into a melee fight applies `ShootIntoMeleeFightMultiplier` (`0.7` = -30% DPS), moving-while-shooting applies `InfantryMovingDamageModifier` (`0.7`), melee specialists take `MeleeSpecialistMeleeDamageTakenMultiplier` (`0.7`) in melee, retreating applies `RetreatDamageModifier`, low-HP targets trigger `ExecutionDamageMultiplier`, and missed Signature shots on single entities have a **50%** chance to stray-hit a nearby target (`HandleMissedAttack` @ `0x18352A470`).
 - **Cover & Garrison Damage Split**: `DamageModel$$ApplyHitDamage` (`0x183287530`) splits damage between structure and unit via `ManableStructureSystem$$GetDamageSplit` (`0x180834290`, fallback **`0.5 / 0.5`**) and scales the unit's share by `CoverEffectivenessMultiplier`.
+- **Firing can give you away**: some weapons reveal the shooter for a time, and an attacker hidden in fog of war gets a small "spotlight". It reveals only that unit, and does not pierce stealth.
 - **Confirmed Absent in Simulation**: No directional rear-armor/flanking, no high-ground/elevation bonuses, no morale/suppression system, and no random critical hits exist in `BattleLib` or `Assembly-CSharp`.
 
 ---
@@ -139,15 +140,22 @@ Value = (BaseValue + AbsoluteModifier + VolatileAbsoluteModifier)
 
 ---
 
-## 5. Veterancy & Difficulty Scaling
+## 5. Vision, Stealth & Reveal-on-Fire
 
-- **XP from Outgoing Damage** (`VeterancySystem$$AddExperienceFromOutgoingDamage` @ `0x183499EE0`, `TryGetApplicableDamageForExperience` @ `0x183499F90`):
-  - XP is awarded from outgoing `DamageMetrics` (`+0x28`), scaled by `veterancyData.DamageToXpMultiplier` (`+0x28`) and `XpAccumulationMultiplier`.
-  - **Attached Unit XP Sharing**: When a unit is attached to another unit, `TryGetApplicableDamageForExperience` sums both entities' outgoing damage and **averages** it (`totalDamage / entityCount`).
-- **AI Difficulty Enemy Veterancy** (`VeterancySystem$$GetEnemyVeterancyFromGameDifficulty` @ `0x18349AA00`):
-  - Very Easy / Easy / Normal (`-2`, `-1`, `0`): `0` starting veterancy.
-  - Hard (`1`): `GameDifficultyHardEnemyVeterancy` (`+0x28C`, shipped **`3`**).
-  - Insane (`2`): `GameDifficultyInsaneEnemyVeterancy` (`+0x290`, shipped **`7`**).
+### Dual Reveal Timers & Linked-Model Propagation
+- `WeaponExtensionSystem_VisibilityRevealer$$Attacked` (`0x18352C320`) triggers when a weapon with `VisibilityRevealer` fires, calling `DamageModel$$RevealUnit` (`0x18328B0E0`), matching `CombatSystem$$RevealUnit` (`0x183245AB0`):
+  - Maintains two independent tick-deadline fields on `DamageModel`: `+0xAC` (when `param_3 == 0`) and `+0xB0` (when `param_3 != 0`).
+  - Both use `max(existingDeadline, Battle.CurrentTick + durationTicks)`, so shorter reveals never overwrite longer ones.
+  - Loops through `DamageModel$$get_LinkedToDamageModel` (`+0xBC != -1`) so revealing a linked sub-entity/attachment reveals its linked `DamageModel` too.
+- `DamageModel$$DetermineVisibilityStatUsage` (`0x183287310`) takes `max(self, linked)` for both visibility stats (`+0x90` and `+0x8C`) when `LinkedDamageModel` (`+0xB8 != -1`) is present.
+
+### Attacker-in-Fog-of-War "Spotlight" Beacons
+- `BeaconSystem$$RequestSpotlight` (`0x183161350`) packs `(attackerUnitEntityId, victimBattleSlotId)` into an `Int64` key (`PackIdForAttackerInFoW`, `0x1831622E0`) and stores `max(existingDuration, spotlightDuration)` in `_spotlightRequests` (`+0x28`).
+- `BeaconSystem$$ProcessSpotlightRequest` (`0x1831620C0`) either extends the existing spotlight beacon's duration via `SetDuration` (`0x183161A50`) or spawns a new beacon via `SpawnBeacon` (`0x1831609E0`) with **`alwaysRevealInvisible = false`, `alwaysRevealConcealed = false`, `revealOnlyAttached = true`** at the attacker's spatial position and binds it to the attacker entity (`AttachBeacon` `0x183161450`). Thus FoW attacker spotlights reveal only the firing unit itself and do **not** pierce stealth/invisibility.
+
+### Stealth & Vision Helpers
+- Units don't chase targets into fog of war (`EnableChaseInFow = False`, `+0x99`). Stealth's combat modifiers are in section 3.
+- `BattleSlotsVision$$SetObjectVisionStatusInternal` (`0x183511CE0`) caches per-slot object visibility keyed by `Battle.CurrentTick` (`BattleSlotsVision + 0x14`) so redundant same-tick queries at equal or lower visibility level short-circuit immediately.
 
 ---
 
@@ -163,6 +171,6 @@ Symbol searches across `KingArt.BattleLib.Public.dll`, `Assembly-CSharp.dll`, an
 ## Verification Log (5-Loop Audit)
 - **Loop 1 (VA, offset & PE constant audit)**: Extracted exact IEEE-754 floats directly from `GameAssembly.dll` (`_UNK_1881a8580 = 1.0`, `_UNK_1881a839c = 0.5`, `_UNK_1881a8424 = 0.66667`, `_DAT_1881a8db8 = 5.0`, `_DAT_1881a81a8 = 0.1`, `_DAT_1881a9120 = 4294967295.0`). **Caught & fixed a major bug** in `CombatSystem$$CanHitTarget` (`0x183247B80`): `param_2` is **`targetSize`** (verified in `dump.cs`), NOT weapon range — revealing the exact `distance < 2.5 * targetSize` guaranteed auto-hit threshold!
 - **Loop 2 (2nd-order callees)**: Decompiled `DamageModel$$ApplyHitDamage` (`0x183287530`), `ShouldSplitDamageWithManableStructure` (`0x183287420`), `ManableStructureSystem$$GetDamageSplit` (`0x180834290`), `ProcessDamageShielding` (`0x183289050`), `CollectSplashDamage` (`0x18324D3A0`), and `SimpleDamage$$GetDpsPerInteraction` (`0x1832B7430`). Uncovered the full cover/garrison damage-split pipeline (modes 0/1/2 + `CoverEffectivenessMultiplier`), confirmed `ShieldedArea` only blocks ranged hits, and confirmed splash deals full damage per member in radius with no radial falloff.
-- **Loop 3 (Shipped data cross-check)**: Cross-checked all `GameConfiguration` offsets against shipped `game_settings.xml` (`notes/game-config-values.md`): verified `DamageReductionPerArmor = 0.08`, `MaxArmor = 10`, `MinimumIncomingDamageRatio = 0.1`, `MeleeSpecialistMeleeDamageTakenMultiplier = 0.7`, `ShootIntoMeleeFightMultiplier = 0.7`, `InfantryMovingDamageModifier = 0.7`, `ChargeMeleeRangeIncrease = 4` (`1s` in / `3s` out), `FallbackGarrison* = 0.5/0.5`, `AttachmentDamageSplitBiasThresholdFactor = 1.2`, `BiasedAttachmentDamageSplit = 0.9`, and Hard/Insane enemy veterancy (`3` / `7`).
+- **Loop 3 (Shipped data cross-check)**: Cross-checked all `GameConfiguration` offsets against shipped `game_settings.xml` (`notes/game-config-values.md`): verified `DamageReductionPerArmor = 0.08`, `MaxArmor = 10`, `MinimumIncomingDamageRatio = 0.1`, `MeleeSpecialistMeleeDamageTakenMultiplier = 0.7`, `ShootIntoMeleeFightMultiplier = 0.7`, `InfantryMovingDamageModifier = 0.7`, `ChargeMeleeRangeIncrease = 4` (`1s` in / `3s` out), `FallbackGarrison* = 0.5/0.5`, `AttachmentDamageSplitBiasThresholdFactor = 1.2`, `BiasedAttachmentDamageSplit = 0.9`.
 - **Loop 4 (Adversarial falsification)**: Searched all assemblies (`Assembly-CSharp.dll`, `KingArt.BattleLib.Public.dll`, `KingArt.GameConfig.Public.dll`) for `Pin|Stagger|Fear|Morale|Suppress|HighGround|Elevation|HeightBonus|RearArmor|Backstab|Flank|CritChance|CriticalHit`. Confirmed zero combat implementations (only UI/map/AI/audio hits).
-- **Loop 5 (Polish)**: Integrated all exact constants and 2nd-order findings.
+- **Vision**: verified the boolean arguments of `BeaconSystem$$ProcessSpotlightRequest` (`0x1831620C0`): spotlights use `revealOnlyAttached = true` and do not reveal concealed units.
