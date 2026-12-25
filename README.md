@@ -40,7 +40,7 @@ Plans for mods based on the notes, kept in [`mod-designs/`](mod-designs). Feel f
 
 | Design | Goal | Status |
 |---|---|---|
-| [Retreat fix](mod-designs/retreat.md) | Retreat around the enemy army, not through it | Prototype in [DoW4-SafeRetreat](https://github.com/NewbornAI/DoW4-SafeRetreat) |
+| [Retreat fix](mod-designs/retreat.md) | Retreat around the enemy army, not through it | Local prototype, not released |
 | [Better skirmish AI](mod-designs/ai.md) | An AI that counters, focuses fire and spends faster | Ideas only |
 | [Performance mod](mod-designs/performance.md) | Smoother large battles | Design only |
 

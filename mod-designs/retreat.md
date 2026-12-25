@@ -2,7 +2,7 @@
 
 *Make retreating squads go around the enemy army instead of through it.*
 
-**Status:** prototype. The code is in [DoW4-SafeRetreat](https://github.com/NewbornAI/DoW4-SafeRetreat); it builds, but there is no recorded in-game test.
+**Status:** local prototype, not released. It builds, but there is no recorded in-game test.
 
 **Background:** [how retreat works, and why it fails](../notes/pathfinding.md#4-retreat).
 
@@ -14,7 +14,7 @@ If no safer corridor exists, or the building is destroyed on the way, the mod fa
 
 ## Algorithm and Harmony Hooks
 
-Implemented in [`SafeRetreatEngine.cs`](https://github.com/NewbornAI/DoW4-SafeRetreat/blob/main/SafeRetreatEngine.cs):
+How the prototype does it:
 1. **`UnitBehaviour.OrderRetreat(int, PathGroupId, bool)` Postfix**:
    - Checks `OrderFeedback.DidAcceptOrder` (ignoring rejected orders during forced retreat) and records `FinalTargetEntityId`, `FinalGroupId`, and `StartTick = Battle.Instance.CurrentTick`.
    - Leaves `OrderRetreat(Vector2D, bool)` (`0x1831845F0`, scripted/campaign position retreats) unpatched.
