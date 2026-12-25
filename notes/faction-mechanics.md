@@ -8,7 +8,7 @@
 - **Necrons**:
   - **Scarabified Realm** (`ScarabifiedRealmSystem` @ `0x1834AE5F0`) computes union circle coverage (`4×4` raster cells) normalized by `teamSize`, feeding a piecewise-linear **Dominion** (`type 5`) curve (`DominionIncomeCurve$$EvaluateCoverage` @ `0x1834B2100`) and syncing allied Necron slots (`HandleScarabsCoverageChanged` @ `0x1834B6800`).
   - **Strategic Positions** convert Requisition income into Production Time reduction and Power income into Production Cost reduction (`NecronStrategicPositionsBonusSystem$$UpdateBonuses` @ `0x1836C45B0`).
-  - **Reanimation / Restoration Production** (`RestorationProductionSystem` @ `0x183233710`): when Necron units (`faction == 3`) are killed (`removalType == 0`), matching `Restorer` buildings auto-queue resurrection; if all slots are full, **Overrestoration** (`TriggerOverrestorationReduction` @ `0x183233D60`) directly accelerates all active restoration timers!
+  - **Reanimation / Restoration Production** (`RestorationProductionSystem` @ `0x183233710`): when Necron units (`faction == 3`) are killed (`removalType == 0`), matching Resurrection Galleries (`Restorer` in code) bring them back for free; if all slots are full, the unit is lost, but **Overrestoration** (`TriggerOverrestorationReduction` @ `0x183233D60`) directly accelerates all active restoration timers!
 - **Adeptus Mechanicus**: **Noosphere Network** (`NoosphereNetwork$$BuildNetwork` @ `0x1836B9740`) sums connected `NetworkPointProvider`s into `NetworkAccumulator` levels that buff all networked entities (`UpdateBuffs` @ `0x1836BA2E0`), grants Command Points per connected node on every resource tick (`AdeptusMechanicusResourceBroker$$OnResourceTickExecuted` @ `0x1834B3F60`), and tracks enemy `HeatSource`s in Fog of War (`NoosphereVisionHeatData$$Update` @ `0x1836B2D80`).
 
 ---
@@ -79,9 +79,10 @@
 ### 3.3 Reanimation / Restoration Production & Overrestoration Speedup
 - `KingArt.BattleLib.Production.RestorationProductionSystem$$OnUnitRemoved` (`0x183233710`), `StartRestoration` (`0x183233AE0`), `TriggerOverrestorationReduction` (`0x183233D60`):
   - Triggers strictly when `removalType == 0` (`Killed`) AND `GetFaction(battleSlotId) == 3` (`Necrons`).
-  - Checks all Necron `Restorer` buildings whose `SelectedUnitToRestore` (`+0x38`) matches the killed unit type:
-    - If a `Restorer` has a free slot (`HasFreeProductionSlots`), it starts restoring that unit (`StartRestoration` @ `0x183233AE0`).
-    - **Hidden Overrestoration Mechanic** (`TriggerOverrestorationReduction` @ `0x183233D60`): When excess Necron units die with no free restoration slots, the system sums `UnitsInProduction` (`+0x34`) across the active restorers (`totalInProd`), computes `reductionTicks = (int)((overrestorationReductionTime / totalInProd) * TickRate)`, and **directly adds `reductionTicks` to `ProductionProgressModel.ElapsedTicks` (`+0x58`)** (capped at completion) for every active restoration in progress.
+  - A `Restorer` is the building players know as the **Resurrection Gallery**. Only the loss of a whole unit counts, not single models.
+  - Checks all of the player's `Restorer` buildings whose `SelectedUnitToRestore` (`+0x38`) matches the killed unit type:
+    - If a `Restorer` has a free slot (`HasFreeProductionSlots`), it starts restoring that unit (`StartRestoration` @ `0x183233AE0`). If several do, the one closest to where the unit died takes it.
+    - **Overrestoration** (`TriggerOverrestorationReduction` @ `0x183233D60`): When excess Necron units die with no free restoration slots, the system sums `UnitsInProduction` (`+0x34`) across the active restorers (`totalInProd`), computes `reductionTicks = (int)((overrestorationReductionTime / totalInProd) * TickRate)`, and **directly adds `reductionTicks` to `ProductionProgressModel.ElapsedTicks` (`+0x58`)** (capped at completion) for every active restoration in progress. The dead unit itself is not queued. The in-game Rapid Reanimation upgrade increases this bonus; its value in seconds was not extracted.
 
 ---
 
