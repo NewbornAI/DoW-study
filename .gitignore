@@ -1,0 +1,17 @@
+# Generated dumps, Ghidra project, and unpacked external toolchains
+data/
+ghidra_proj/
+tools/ghidra/
+tools/jdk/
+tools/*.zip
+tools/*.tar.gz
+**/bin/
+**/obj/
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+*.user
+*.suo
+.vs/
+.idea/

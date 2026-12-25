@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DOW4_DIR Condition="'$(DOW4_DIR)' == ''">$(HOME)/.local/share/Steam/steamapps/common/DawnOfWar4/DawnOfWar4</DOW4_DIR>
+    <BepInExCore Condition="'$(BepInExCore)' == ''">$(DOW4_DIR)/BepInEx/core</BepInExCore>
+  </PropertyGroup>
+
+  <Target Name="CheckBepInExCore" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(BepInExCore)/LibCpp2IL.dll')"
+           Text="LibCpp2IL.dll not found in '$(BepInExCore)'. Set DOW4_DIR (or -p:DOW4_DIR=/path/to/DawnOfWar4) to a Dawn of War IV install with BepInEx 6 IL2CPP." />
+  </Target>
+
+  <ItemGroup>
+    <Reference Include="LibCpp2IL">
+      <HintPath>$(BepInExCore)/LibCpp2IL.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Cpp2IL.Core">
+      <HintPath>$(BepInExCore)/Cpp2IL.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="AssetRipper.Primitives">
+      <HintPath>$(BepInExCore)/AssetRipper.Primitives.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="AsmResolver">
+      <HintPath>$(BepInExCore)/AsmResolver.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="AsmResolver.DotNet">
+      <HintPath>$(BepInExCore)/AsmResolver.DotNet.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="AsmResolver.PE">
+      <HintPath>$(BepInExCore)/AsmResolver.PE.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="AsmResolver.PE.File">
+      <HintPath>$(BepInExCore)/AsmResolver.PE.File.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="StableNameDotNet">
+      <HintPath>$(BepInExCore)/StableNameDotNet.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
