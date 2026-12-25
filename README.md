@@ -7,7 +7,6 @@ How does the retreat path get chosen? Does a second builder help? What does Very
 A few examples:
 
 - **Point-blank shots never miss.** Within 2.5 times the target's size, accuracy is ignored. ([hidden bonuses](notes/hidden-bonuses.md))
-- **Armor and invulnerability saves don't stack.** Each hit uses whichever is better. ([hidden bonuses](notes/hidden-bonuses.md))
 - **Reinforcing a hurt squad is cheaper.** The new model arrives with the squad's average health, and you only pay for that share. ([map and economy](notes/map-and-economy-mechanics.md))
 - **High income is taxed.** Above 1,110 Requisition per minute, you keep only a third of anything extra. ([map and economy](notes/map-and-economy-mechanics.md))
 - **Losing more Necrons can speed up a resurrection.** If a matching unit dies while your Resurrection Galleries are busy, it's lost, but the ones in progress finish sooner. ([faction mechanics](notes/faction-mechanics.md))
