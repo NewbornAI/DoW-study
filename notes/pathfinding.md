@@ -80,4 +80,4 @@
 - **Loop 2 (Callee Depth)**: Traced `UnitBehaviour$$SetMoveTarget` (`0x183183A50` / `0x183183D00`), `UnitBehaviour$$StopCurrentOrder` (`0x183185410`), and `SpartaSystem$$<UpdateMeleeBindings>g__CheckForMoveOrderExcemption|37_2` (`0x1830F47E0`).
 - **Loop 3 (Shipped Data Cross-Check)**: Verified `TickRate = 16` (`dt = 0.0625s`) and `RetreatReactionForceThreshold = 15.0` against `notes/game-config-values.md` (`game_settings.xml`).
 - **Loop 4 (Adversarial Falsification)**: Searched `Assembly-CSharp.dll` in addition to `KingArt.BattleLib.Public.dll` for `Suppression|Pinned` (0 matches), confirming no hidden UI/gameplay-side suppression speed penalty.
-- **Loop 5 (Polish)**: Scrubbed all personal paths and added exact constant values inline.
+- **Loop 5 (Polish)**: Added exact constant values inline.

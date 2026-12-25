@@ -94,4 +94,4 @@ Verified signatures in `KingArt.BattleLib.Public.dll` (branch on `BattleSlotId` 
 - **Loop 2 (Callee depth)**: Followed `AttackAssignment$$Update` -> `AttackTargetAction$$Execute` (`0x1831BDB50`) -> `AttackTargetOrder$$Init` (`0x1834F0EC0`) -> `AttackTargetDistribution$$TryGetRedistributedAttackTarget` (`0x1834DCC90`), uncovering the explicit anti-focus-fire spreading logic and adding it as a Tier-2 Harmony hook.
 - **Loop 3 (Shipped data cross-check)**: Cross-checked `notes/game-config-values.md` and clarified that `BlockedResourcesAmount` (`HoardResourcesAmount`) is already `[]` and auto-ability delays for tags `3, 8, 12` are already `0` on Hard/Very Hard.
 - **Loop 4 (Adversarial falsification)**: Verified `PurchaseLord$$CollectCompositionOptions` (`0x183673B50`) and `ChooseCompositionRandomly` (`0x1836744C0`) contain zero enemy-counter logic and use deterministic `Blackboard.Random` (`+0x168`).
-- **Loop 5 (Polish & hygiene)**: Added exact Harmony method signatures from `dump.cs` and scrubbed all personal paths.
+- **Loop 5 (Polish)**: Added exact Harmony method signatures from `dump.cs`.

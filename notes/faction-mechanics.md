@@ -110,4 +110,4 @@
 - **Loop 2 (2nd-order callees)**: Decompiled `CombatSystem$$AddArmourOfContemptSingle` (`0x183245660`), `CacheArmorOfContemptStats$$Execute` (`0x1832835B0`), and `DominionIncomeCurve$$EvaluateCoverage` (`0x1834B2100`).
 - **Loop 3 (Shipped data cross-check)**: Cross-checked `ArmorOfContemptPerKill = 200`, `EnableNoosphereVisionSystem = True` (`HeatPointRadius = 18.0`, `HeatDelayMaxDistance = 50.0`), and `buff_skirmish` (`CommandPointsGrantMultiplier +0.60`) against `game_settings.xml` and `notes/game-config-values.md`.
 - **Loop 4 (Adversarial falsification & missing mechanics)**: Realized the initial pass had missed Necron Reanimation/Resurrection — located `KingArt.BattleLib.Production.RestorationProductionSystem` and decompiled `OnUnitRemoved` (`0x183233710`) and `TriggerOverrestorationReduction` (`0x183233D60`), uncovering the hidden **Overrestoration** timer-acceleration mechanic when Necron squads die with full restoration slots.
-- **Loop 5 (Polish & publish-readiness)**: Updated all formulas and VAs cleanly, verified zero hardcoded personal paths, and formatted for community sharing.
+- **Loop 5 (Polish)**: Updated all formulas and VAs.

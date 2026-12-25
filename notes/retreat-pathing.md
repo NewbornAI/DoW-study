@@ -3,7 +3,7 @@
 > **TL;DR**
 > - **Why retreating units run straight into enemies**: In shipped `game_settings.xml`, `EnableThreatAwareRetreat` (`GameConfiguration + 0x101`) is already `true` (`notes/game-config-values.md`). However, `ThreatAwareRetreatTargetFinder` (`0x183680500`) only scores **which retreatable building** to pick using the **plain shortest NavMesh path** to each candidate (`score = max(1, C - endpointThreat) / (sqrt(dist) + C + sqrt(segmentThreat))`). Once a target building is chosen (or if only the HQ exists), `UnitBehaviour$$Plan` (`0x1831858C0`) routes `UnitOrderType.Retreat` (`6`) through the exact same `DoMove` -> `UnitSystem$$StartUnitPath` pipeline as a normal `Move` order — a **pure shortest-distance `SpareKit` NavMesh query** that **never consults `ControlGraph` or `FastSafePathMap`** (`15.0f` cell grid).
 > - **Forced retreat locks out player correction**: During `ForcedRetreatTime`, `UnitBehaviour.ForcedRetreat` (`+0x38`) blocks new orders (`OrderRetreat` / `StopCurrentOrder`), trapping the squad on the suicidal shortest path.
-> - **Safe, non-regressing fix (implemented in `mods/SafeRetreat/`)**: Only intervenes when `ThreatAwareRetreatTargetFinder.EvaluateThreat` (`0x18367FAD0`) detects enemy threat along the default shortest retreat path; otherwise leaves vanilla retreat untouched. When threat is detected, builds up to 3 legalized safe-corridor waypoints from `ControlGraph` / `FastSafePathMap` (`0x18355A1F0` / `0x18355A5D0`), falling back immediately to vanilla if no safer corridor exists or if the retreatable is destroyed.
+> - **Safe, non-regressing fix (prototyped in [DoW4-SafeRetreat](https://github.com/NewbornAI/DoW4-SafeRetreat))**: Only intervenes when `ThreatAwareRetreatTargetFinder.EvaluateThreat` (`0x18367FAD0`) detects enemy threat along the default shortest retreat path; otherwise leaves vanilla retreat untouched. When threat is detected, builds up to 3 legalized safe-corridor waypoints from `ControlGraph` / `FastSafePathMap` (`0x18355A1F0` / `0x18355A5D0`), falling back immediately to vanilla if no safer corridor exists or if the retreatable is destroyed.
 
 ---
 
@@ -58,13 +58,13 @@
 
 ---
 
-## 3. Safe, Non-Regressing Fix Design (Prototype in `mods/SafeRetreat/`)
+## 3. Safe, Non-Regressing Fix Design (Prototype: DoW4-SafeRetreat)
 
 ### Design Principle
-**Zero-regression guarantee**: Only intervene when the default shortest retreat path *actually crosses significant enemy threat*. When the direct path to the retreatable is safe (which covers normal retreats), execute vanilla behavior untouched.
+**Avoid regressions**: Only intervene when the default shortest retreat path *actually crosses significant enemy threat*. When the direct path to the retreatable is safe (which covers normal retreats), execute vanilla behavior untouched.
 
 ### Deterministic Algorithm & Harmony Hooks
-Implemented in `mods/SafeRetreat/SafeRetreatEngine.cs`:
+Implemented in [`SafeRetreatEngine.cs`](https://github.com/NewbornAI/DoW4-SafeRetreat/blob/main/SafeRetreatEngine.cs):
 1. **`UnitBehaviour.OrderRetreat(int, PathGroupId, bool)` Postfix**:
    - Checks `OrderFeedback.DidAcceptOrder` (ignoring rejected orders during forced retreat) and records `FinalTargetEntityId`, `FinalGroupId`, and `StartTick = Battle.Instance.CurrentTick`.
    - Leaves `OrderRetreat(Vector2D, bool)` (`0x1831845F0`, scripted/campaign position retreats) unpatched.
@@ -83,4 +83,4 @@ Implemented in `mods/SafeRetreat/SafeRetreatEngine.cs`:
 - **Loop 2 (Callee Depth)**: Decompiled `UnitBehaviour$$SetMoveTarget` (`0x183183A50`, `0x183183D00`), `UnitBehaviour$$StopCurrentOrder` (`0x183185410`), `ControlGraph$$FloodSafePathMap` (`0x18355A1F0`), `ControlGraph$$GetSafePath` (`0x18355A5D0`), `RetreatSystem$$TryGetRetreatPosition` (`0x18367AE70`), and `ThreatAwareRetreatTargetFinder$$EvaluateThreat(Vector2D, BattleSlotId)` (`0x18367FE80`). Confirmed `_safeNodes` backtrack order (`start -> target`) and that `FloodSafePathMap` indexes `_battleSlotIdToTeamIndex` directly (requiring `TryGetTeamIndex` guard).
 - **Loop 3 (Shipped Data Cross-Check)**: Confirmed `EnableThreatAwareRetreat = true`, `TickRate = 16`, and `RetreatReactionForceThreshold = 15.0` in `notes/game-config-values.md` (`game_settings.xml`).
 - **Loop 4 (Adversarial Edge Cases & Bug Fixes in `SafeRetreatEngine.cs`)**: Caught and fixed 6 edge cases: (1) check `OrderFeedback.DidAcceptOrder` so rejected orders during forced retreat don't clobber active routes; (2) skip stall/timeout ticking while `CurrentState == UnitStateType.Disabled`; (3) wait `CurrentTick > StartTick` before inspecting `unit.PathId` to avoid stale pre-retreat paths; (4) guard `FloodSafePathMap` with `ControlGraph.TryGetTeamIndex`; (5) legalize waypoints on `unit.NavMeshType` (not hardcoded `Ground`) and skip `IsVoid`/`IsInf`; (6) support up to 3 spaced waypoints (`18.0f` step) + mid-retreat HQ-destruction check (`TryGetRetreatPosition`).
-- **Loop 5 (Polish & Build)**: Parameterized `SafeRetreat.csproj` via `DOW4_DIR` / `GameDir`, scrubbed personal paths across notes and `mods/SafeRetreat/`, and verified clean Release build (`0 warnings, 0 errors`).
+- **Loop 5 (Polish & Build)**: Parameterized `SafeRetreat.csproj` via `DOW4_DIR` / `GameDir` and verified clean Release build (`0 warnings, 0 errors`).

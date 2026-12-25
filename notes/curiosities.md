@@ -51,12 +51,7 @@
 
 ### Multiple Builders Do Not Stack on the Same Structure
 - `ConstructorSystem$$TryStartConstructing` (`0x1808566E0`) and `HasStructureConstructor` (`0x1808562B0`) maintain a 1-to-1 `_structureToConstructor` map (`+0x40`) so only one constructor can be assigned per structure.
-- Even at the accumulation layer, `StructureSystem$$SetPointsToAddNextTick` (`0x1807CBDC0`) converts `pointsPerSecond` to per-tick (`pointsPerSecond / TickRate`) and **only keeps the maximum**:
-  ```c
-  if (state->PointsToAddNextTick < pointsPerTick) {
-      state->PointsToAddNextTick = pointsPerTick;
-  }
-  ```
+- Even at the accumulation layer, `StructureSystem$$SetPointsToAddNextTick` (`0x1807CBDC0`) converts `pointsPerSecond` to per-tick (`pointsPerSecond / TickRate`) and **only keeps the maximum**: a new contribution replaces the stored `PointsToAddNextTick` when it is larger, and is dropped otherwise.
 - `StructureSimState$$UpdatePhasePoints` (`0x1807C7450`) then subtracts `PointsToAddNextTick (0x7C) + AutoPointsPerTick (0x78)` from `RemainingPointsUntilNextPhase (0x74)` and resets `PointsToAddNextTick = 0`. Thus a self-building structure (`AutoPointsPerTick > 0`) **does** benefit from adding one builder, but a second builder adds 0%.
 
 ### External Aid/Repair Abilities Cannot Stack on the Same Target

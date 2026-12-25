@@ -15,3 +15,6 @@ __pycache__/
 *.suo
 .vs/
 .idea/
+
+# Owner-local instructions
+.agents/local.md
