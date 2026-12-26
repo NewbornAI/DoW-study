@@ -33,6 +33,7 @@ Every note opens with a short summary, so you can stop there or read on for the 
 | [Movement and retreat](notes/pathfinding.md) | Pathfinding, steering, formations, and why squads retreat through enemies |
 | [Engine and performance](notes/performance.md) | Threads, what slows down big battles, performance settings, and launch flags |
 | [Multiplayer, lobbies and modding safety](notes/multiplayer-and-lobbies.md) | Lockstep checksums, lobby slot wiring, HQ elimination (SP vs MP), and post-match profile safety |
+| [Fast automated matches](notes/automated-matches.md) | Running AI matches without a window at 11 to 17 times real speed, for testing mods |
 | [Config values](notes/game-config-values.md) | Selected game settings and AI difficulty values |
 
 ## Mod designs
@@ -52,7 +53,7 @@ Plans for mods based on the notes, kept in [`mod-designs/`](mod-designs). Feel f
 ## How far to trust this
 
 - **It is tied to one game version.** The notes were made in December 2026 on `2026_12_delivery_patch2` (Steam build 27447005, Unity 6000.3.23f1). Patches change balance values and move every address like `0x183184580`. Class and method names tend to last longer.
-- **It comes from reading code, not from playing.** Most findings have not been confirmed by in-game tests. If the game disagrees with a note, believe the game, and please open an issue.
+- **It comes from reading code, not from playing.** Most findings have not been confirmed by in-game tests; the notes say where one has. If the game disagrees with a note, believe the game, and please open an issue.
 - **Mod ideas are ideas.** Labels such as "safe" or "lockstep-safe" are conclusions from the code, not test results. Try changes in single-player first: anything that alters the simulation can desync a multiplayer match.
 
 ### Reading the notes
