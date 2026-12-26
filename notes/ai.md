@@ -11,7 +11,7 @@
 - **It spreads its fire** across targets nobody is attacking yet, instead of finishing weak squads.
 - **Faction logic is uneven**: AdMech, Necrons and Space Marines have dedicated agents. Orks have none, not even for Waaagh!.
 
-Ideas for improving it are in the [AI mod design](../mod-designs/ai.md).
+Ideas for improving it are in the [AI mod design](../mod-designs/ai.md). For multiplayer lockstep, lobbies, and post-match hooks see [Multiplayer, lobbies and modding safety](multiplayer-and-lobbies.md).
 
 ---
 
@@ -42,6 +42,7 @@ Ideas for improving it are in the [AI mod design](../mod-designs/ai.md).
 ### 1.3 Spatial & Threat Representation (`ControlGraph` & `TerritoryControlSystem`)
 - **`KingArt.BattleLib.AI.ControlGraph`** (`0x183553F10`–`0x18355A9B0`): Grid storing per-team influence, threat (weighted by weapon range), presence, combat heat, heat history, frontline distance, and `FastSafePathMap` (`0x18355B480`) for threat-aware routing (`GetSafePath` @ `0x18355A5D0`).
 - **`TerritoryControlSystem$$UpdateControl`** (`0x1836018B0`): Updates `ControlGraph` from all units (`Battle + 0x78` -> `+0x38`) and armed structures (`Battle + 0x230` with `CombatSystem$$HasWeapon`), calling `ControlGraph$$AddInfluence` (`0x183554FA0`) and `ControlGraph$$AddThreat` (`0x183555070`).
+- **Shared-cache bug in `FastSafePathMap$$Setup`** (`0x18355B480`): `BaseCost` (`static +0x10`) and `Neighbours` (`static +0x18`) are shared statically across all `FastSafePathMap` instances and guarded only by static `_threatRevision` (`+0x28`) and `_conRevision` (`+0x30`), plus the caller map's `TeamIndex` (`+0x10`). It never checks which team actually built the static `BaseCost` buffer. Because an AI's `Prepare()` runs before that tick's threat map update, it can reuse the previous AI's costs (avoiding its own army instead of the enemy's) or stamp stale `Neighbours` as current after buildings alter the mesh. Giving one side its own `ControlGraph` / map pool alone changes both sides' routes.
 
 ### 1.4 Economy & Build Orders (`PurchaseScheduler` & `GamePhase`)
 - **Phases**: `GamePhaseType` (`UltraEarly`, `Early`, `EarlyMid`, `Mid`, `LateMid`, `Late`, `End`) backed by `GamePhaseSimulationData` (`0x18360C8F0`), defining army count/rating targets, income/noosphere targets, unit whitelists, `CompositionSet`s, `MaxCompositionTier`, production structures, fortifications, and upgrade whitelists.
@@ -206,6 +207,16 @@ Ideas for improving it are in the [AI mod design](../mod-designs/ai.md).
 - Attacks are more limited: `AttackClusterSolver$$IsKnown` (`0x18361AE90`) only accepts enemy clusters where `ControlGraph$$GetInfluence > 0`, `IsCloseToKnownZone`, or `IsCloseToDrop`.
 - `SetEnemyStructureUtilities` also gives every enemy listening post a fixed utility (`+0x1C0`), seen or not.
 
+### 6.9 Fog-of-War Chases and Reserve Relay Refunds
+- **`AttackTargetAction._allowChaseIntoFogOfWar`** (`+0x30`, 6-arg constructor `0x1831BD220`, executed by `AttackTargetAction$$Execute` @ `0x1831BDB50`): AI attack orders can pass `allowChaseIntoFogOfWar = true`, allowing squads to keep chasing targets after losing vision.
+- **`ReserveUnitAgent$$CheatRelayPurchase`** (`0x18366B780`): When purchasing a unit via reserve relay, the AI requires the full reserve price beforehand, then `CheatRelayPurchase` refunds the difference between the reserve cost and normal production cost.
+
+### 6.10 Second-HQ Blind Spot
+- **`ActiveBaseAttackSituation$$UpdateEnemyBases`** (`0x18363DE90`): Excludes any enemy `BattleSlotId` for which the planner knows two or more HQs, causing the AI to ignore that slot's base as an `ActiveBaseAttack` target.
+
+### 6.11 `0/0 = NaN` in Resource Upgrade Utility
+- **`ResourceUpgradeAgent$$GetOptionUtilityValue`** (`0x18366C730`): Evaluates a Hill curve `1 / (1 + (timeToAfford / halvingTime)^flatness)`. Shipped settings leave `halvingTime == 0` for Necrons in the first three game phases (all resources) and Orks in the first two (Power). Whenever `timeToAfford == 0` (affordable immediately), the division produces `0 / 0 = NaN`, so the upgrade is never selected while immediately affordable and is only picked while still unaffordable.
+
 ---
 
 ## Verification Log
@@ -215,3 +226,4 @@ Ideas for improving it are in the [AI mod design](../mod-designs/ai.md).
 - **Checked against shipped settings**: difficulty flags, income bonuses, player buffs and auto-ability delays ([config values](game-config-values.md)).
 - **Tried to disprove**: `AttackUtilityCache` and `AttackTargetDistribution` contain no armor or weapon-counter fields, `CollectCompositionOptions` and `ChooseCompositionRandomly` (`0x1836744C0`) contain no enemy-counter logic, and none of the 49 consideration systems feed the skirmish planner.
 - **Faction IDs**: `SpaceMarine = 1`, `Ork = 2`, `Necron = 3`, `AdeptusMechanicus = 4`.
+- **Added checks (build `27447005`)**: verified class fields and VAs in `symbols.tsv` / `dump.cs` for `FastSafePathMap$$Setup` (`0x18355B480`: static `BaseCost`, `Neighbours`, `_threatRevision`, `_conRevision`), `AttackTargetAction` (`_allowChaseIntoFogOfWar` `+0x30`, `.ctor` `0x1831BD220`, `Execute` `0x1831BDB50`), `ReserveUnitAgent$$CheatRelayPurchase` (`0x18366B780`), `ActiveBaseAttackSituation$$UpdateEnemyBases` (`0x18363DE90`), and `ResourceUpgradeAgent$$GetOptionUtilityValue` (`0x18366C730`). The `halvingTime == 0` phase values for Necrons/Orks and the two-HQ skip behavior were observed in code analysis and skirmish testing.

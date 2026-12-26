@@ -4,7 +4,7 @@
 
 **Status:** ideas only, nothing is built. Method signatures were checked against the game's `KingArt.BattleLib.Public.dll`.
 
-**Background:** [how the AI works](../notes/ai.md), especially its [weak spots](../notes/ai.md#6-weak-spots).
+**Background:** [how the AI works](../notes/ai.md), especially its [weak spots](../notes/ai.md#6-weak-spots), and [multiplayer, lobbies and modding safety](../notes/multiplayer-and-lobbies.md).
 
 ## Summary
 
@@ -34,6 +34,13 @@ Verified signatures in `KingArt.BattleLib.Public.dll` (branch on `BattleSlotId` 
 ### Lockstep & Determinism Rules
 - **Safe**: Logic inside `KingArt.BattleLib.Public.dll` reading only `BattleLib` simulation state and using `Blackboard.Random` (`Vectrics.Core.SRandom` at `+0x168`) is **100% deterministic and lockstep/replay-safe** when all peers run the same mod.
 - **Unsafe (Will Desync)**: `UnityEngine.Time`, `System.DateTime`, `System.Random`, `UnityEngine.Random`, or issuing `BattleLib` orders from a UI/render thread.
+
+### Lobby Wiring & Fair-Vision Hook Points
+- **Simulation tick entry**: Hook `Battle$$ComputeTick` (`0x1830C0BC0`), not `BattleView$$NextTick` (`0x1830D9A80`). Query `BattleParticipantSystem` (`0x183164A10`–`0x183168DE0`) for active `BattleSlotId`s, teams, and human vs AI operators instead of assuming slots 1 and 2.
+- **Per-team `ControlGraph` isolation**: Swap `Battle.Instance._territoryControlSystem` (`+0x1C0`) around planner calls that share terrain state and invoke `TerritoryControlSystem$$CreateSafePathMap` (`0x183606F90`) to isolate `_buildCoordinator` (`+0x168`), `_backToBaseCoordinator` (`+0x170`), and `_consolidateCoordinator` (`+0x178`).
+- **Fair-vision filtering**: Filter structure/entity list queries by actual slot vision (`AlwaysVisibleInFogOfWar` excepted), clear `AttackTargetAction._allowChaseIntoFogOfWar` (`+0x30`) in `ActionLauncher$$Add(IAction)` (`0x1831A1010`), and block `ReserveUnitAgent$$CheatRelayPurchase` (`0x18366B780`) when testing no-cheat economics.
+- **Clean route cache**: Reset static `FastSafePathMap._threatRevision` (`+0x28`) and `_conRevision` (`+0x30`) to `-1` in `FastSafePathMap$$Setup` (`0x18355B480`) so route maps never inherit another team's costs or stale obstacle connectivity.
+- **Pre-install & reset**: Apply Harmony patches before match start (never mid-match) and reset per-match state whenever `Battle.Instance` changes.
 
 ## Priorities by Faction
 
