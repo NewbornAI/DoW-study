@@ -176,14 +176,14 @@ Ideas for improving it are in the [AI mod design](../mod-designs/ai.md). For mul
 
 ### 6.3 Money Held Back on Medium and Below
 - `PurchaseScheduler$$CanPayResources` (`0x1836777C0`) -> `ApplyBlockedResources` (`0x183677950`) adds `BlockedResourcesAmount` to every cost check, so easier AIs sit on unspent resources (section 2.1). It is empty on Hard and Very Hard.
-- **Seen in matches**: medians 7 minutes into AI-only 1v1 skirmishes on build `27447005` (7–8 Medium and 32–37 Hard players per faction; the Medium players all faced Hard):
+- **Seen in matches**: medians 7 minutes into 31 AI-only 1v1 skirmishes on build `27447005`, Hard against Medium with the same faction on both sides, on four of the game's own maps (7–8 matches per faction):
 
   | Faction | Units, Medium / Hard | Unspent Requisition, Medium / Hard |
   |---|---|---|
-  | Space Marines | 3 / 5 | 842 / 73 |
-  | Orks | 6 / 9 | 682 / 86 |
-  | Adeptus Mechanicus | 4 / 9 | 703 / 61 |
-  | Necrons | 6.5 / 7.5 | not comparable: they barely use Requisition |
+  | Space Marines | 3 / 7 | 842 / 73 |
+  | Orks | 6 / 11.5 | 682 / 63 |
+  | Adeptus Mechanicus | 4 / 9 | 703 / 82 |
+  | Necrons | 6.5 / 9 | not comparable: they barely use Requisition |
 
 - **Space Marines look the most passive** because they also have the lowest early targets: [narfman0/dow4-notes](https://github.com/narfman0/dow4-notes) read a `DesiredArmyCount` of 2 / 2 / 3 for their first three phases, against 4 or more for the others. In its runs a Medium Space Marine AI stayed at two squads even without the map's income penalty, while a Very Hard one expanded and built 7 units in 7 minutes. Test AI changes on Hard or above, or this hides the result.
 
