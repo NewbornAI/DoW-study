@@ -45,6 +45,10 @@ Plans for mods based on the notes, kept in [`mod-designs/`](mod-designs). Feel f
 | [Better skirmish AI](mod-designs/ai.md) | An AI that counters, focuses fire and spends faster | Ideas only |
 | [Performance mod](mod-designs/performance.md) | Smoother large battles | Design only |
 
+## See also
+
+- [narfman0/dow4-notes](https://github.com/narfman0/dow4-notes) — working notes from modding Dawn of War IV (engine facts, tooling fixes, custom/8-player maps, new factions).
+
 ## How far to trust this
 
 - **It is tied to one game version.** The notes were made in December 2026 on `2026_12_delivery_patch2` (Steam build 27447005, Unity 6000.3.23f1). Patches change balance values and move every address like `0x183184580`. Class and method names tend to last longer.
