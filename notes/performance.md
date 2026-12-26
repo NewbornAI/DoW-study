@@ -10,7 +10,7 @@
 - **Several optimizations exist but are switched off** in the shipped settings, including UI time slicing, distance culling for model effects, and the animation budget. Corpses are on.
 - **The simulation can't simply be split across threads by a mod**, because its systems all change shared `Battle` state directly.
 
-Everything here comes from reading code, not from profiling. A mod plan based on it is in the [performance mod design](../mod-designs/performance.md).
+Apart from the tick times in [section 2](#2-simulation-bottlenecks-battlecomputetick--0x1830c0bc0), everything here comes from reading code, not from profiling. A mod plan based on it is in the [performance mod design](../mod-designs/performance.md).
 
 ---
 
@@ -42,7 +42,7 @@ Everything here comes from reading code, not from profiling. A mod plan based on
 - `Battle$$ProcessCommand` supports replacing an operator mid-match (`_replaceOperatorId` at `+0x2E0`): once triggered (`+0x2E4`), it clears the replaced operator's command state and ignores further commands from that operator ID.
 
 ### 1.4 Command-Line Flags (`Dow4.CommandLine.dll`)
-`Assets.Code.CommandLineArguments$$.cctor` (`0x1810DFC10`, `dump.cs` line 939820+) parses 17 arguments via `ParseArgument` (`0x1810E0BD0`):
+`Assets.Code.CommandLineArguments$$.cctor` (`0x1810DFC10`, `dump.cs` line 939820+) can parse 17 arguments via `ParseArgument` (`0x1810E0BD0`), **but only if the `CommandLineArguments` feature flag is on**. It first calls `FeatureFlagConfig.IsFlagEnabled` (`0x18392DC50`) with that name and returns without reading the command line when the answer is no. The flags come from `flags.bin` in the install folder, which is encrypted and signed, so whether the retail game turns this one on is unknown. Don't count on these arguments until `FeatureFlag.Enabled("CommandLineArguments")` (`0x18392D7E0`) has been seen to return `true` in a running game.
 - **Debug / Sync**: `Debug`, `AsyncDebug`, `DisableAsyncDetection`, `MaxUnacknowledgedTicks`, `WriteFieldsForStringWriter`
 - **Testing / QA**: `AutoTest`, `Benchmark`, `PerformanceCheck`, `MockAuth`, `TestJobProvider`
 - **Mode / Tooling**: `PresentationMode`, `ReviewMode`, `MayEditRootSchemes`, `ShowSettingKeys`
@@ -52,7 +52,9 @@ Everything here comes from reading code, not from profiling. A mod plan based on
 
 ## 2. Simulation Bottlenecks (`Battle.ComputeTick` @ `0x1830C0BC0`)
 
-The lockstep simulation is **managed C#**, not Unity DOTS/Burst. While `KingArt.BattleLib.HypEcs.QueryExtensions.InternalForEachParallelAndComplete` (`0x1831413F0`) can fan out across `HypEcs.Table`s via `Parallel.ForWorker`, the heaviest per-tick systems in `Battle.ComputeTick` execute **sequentially on the single `SimulationThreadRunner` thread**:
+The lockstep simulation is **managed C#**, not Unity DOTS/Burst. While `KingArt.BattleLib.HypEcs.QueryExtensions.InternalForEachParallelAndComplete` (`0x1831413F0`) can fan out across `HypEcs.Table`s via `Parallel.ForWorker`, the heaviest per-tick systems in `Battle.ComputeTick` execute **sequentially on the single `SimulationThreadRunner` thread**.
+
+**Measured tick times** (by [narfman0/dow4-notes](https://github.com/narfman0/dow4-notes), AI-only matches on one PC, not repeated here): median 8 ms and 95th percentile 9.5 ms on an 8-player map over 3 minutes; 9.9 ms and 13.9 ms over a full 6-player match. The budget is 62.5 ms per tick, so on that PC the simulation had plenty of room at normal speed. The list below is where the time should go according to the code, not proof that it causes slowdowns; slower CPUs and very large fights have not been measured.
 
 1. **Per-Tick KDTree Rebuild & Serial Spatial Queries:**
    - `KingArt.BattleLib.Spatial.SpatialSystem.Plan` (`0x1835A6270`) resets and rebuilds a `DataStructures.ViliWonka.KDTree.KDTree` from scratch every tick (`AddPoint`, `CreateNode`, `MakeBounds`, `SplitNode`) across all spatial models. It reuses pre-allocated arrays (`+0x18`, `+0x30`), and `KDTree.Rebuild` (`0x183C4F970`) and `KDQuery.Radius` (`0x183C4F090`) reuse their buffers too, so garbage collection is not the problem; running on one thread is.
@@ -122,4 +124,5 @@ Two other levers need no mod:
 ## Verification Log
 - **Core-cap rumor**: searched the managed assemblies and `boot.config`. No cap was found.
 - **Followed into called methods**: the second half of `Battle.ComputeTick`, `NavigationSystem.SolveSomething` and `ComputeAvoidance`, `AvoidanceSolver.AddContact` and `AdjustSpacing` (`0x1830F9320`), the KD-tree rebuild and query, and `GameConfiguration.get_MainGameConfig` (`0x1839342C0`).
+- **Corrected after a review by [narfman0/dow4-notes](https://github.com/narfman0/dow4-notes)**: the command-line arguments sit behind a feature flag (confirmed in the disassembly of `CommandLineArguments..cctor`), and measured tick times were added.
 - **Checked against shipped files**: `game_settings.xml`, `boot.config`, and `AvoidanceConfiguration` (`config_dat/057EE2B4D497B26D01FD5E489DF29E9B`).

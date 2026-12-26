@@ -18,7 +18,9 @@ Splitting `Battle.ComputeTick` across threads is out of reach for a mod: its sys
 ## Tier 1: Presentation
 
 ### 1.1 Settings Preset
-Hook `[HarmonyPostfix]` on `GameConfiguration.get_MainGameConfig()` (`0x1839342C0`) and apply the values once per loaded config, guarded by a static `GameConfiguration _lastPatched` check. **Don't** hook `GameConfiguration..ctor` (`0x183935460`): `game_settings.xml` is loaded after it and would overwrite the changes.
+**Don't patch anything for this.** Call `GameConfiguration.MainGameConfig` once from the mod, after the game has loaded its settings (for example when the main menu first appears), and write the values to the object it returns. The getter keeps that object in a static field and hands the same one to every caller. Not tested yet: whether anything replaces the object later; reading a value back at battle start would show it.
+
+**Don't** hook `get_MainGameConfig()` (`0x1839342C0`) itself: 986 places in 709 methods call it, including code that runs every tick, and each call would go through the mod. **Don't** hook `GameConfiguration..ctor` (`0x183935460`): `game_settings.xml` is loaded after it and would overwrite the changes.
 
 | Setting | Shipped | Suggested |
 |---|---|---|
@@ -53,6 +55,8 @@ All methods below are concrete, non-generic instance methods verified in `BepInE
 - **Correct Hook:** Kick `ExecuteQuery()` in a `[HarmonyPrefix]` on `KingArt.Application.ServiceGame.OnTimedUpdate(UpdateInfo)` (`0x180F671E0`, which runs every render frame before `BattleView.Interpolate`), cache the `JobHandle`, and return that cached handle when `BattleView.Interpolate` calls `ExecuteQuery()`. (**Do NOT** kick in `BattleView.NextTick`, which only runs at `TickRate = 16 Hz`.)
 
 ## Tier 2: `AvoidanceSolver`, From All Pairs to a Grid
+
+**Measure before building this.** The only [tick times measured so far](../notes/performance.md#2-simulation-bottlenecks-battlecomputetick--0x1830c0bc0) are far below the 62.5 ms budget, so Tier 1 probably matters more.
 
 ### 2.1 Call Context & Exact Ghidra-Verified Memory Layout
 `NavigationSystem.ComputeAvoidance(NavGroupId)` (`0x1836F3380`, called from `NavigationSystem.SolveSomething` @ `0x1836EE240`) runs **per `NavGroupId`**:
@@ -130,4 +134,5 @@ This gives native C-speed direct memory access with zero GC allocations and zero
 ## Design Mistakes Caught in Review
 
 - Hooking the `GameConfiguration` constructor: the XML would overwrite the changes.
+- Hooking `get_MainGameConfig`: it is called constantly, and [narfman0/dow4-notes](https://github.com/narfman0/dow4-notes) reports that patching this kind of getter crashed the game.
 - Starting the culling query in `BattleView.NextTick`: it runs at 16 Hz, not every frame, so frames between ticks would break.
