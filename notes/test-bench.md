@@ -1,4 +1,4 @@
-# Dawn of War IV: Fast Automated Matches
+# Dawn of War IV: Test Bench
 
 *How to run AI-against-AI skirmishes without a window, many times faster than real time, for testing mods and AI changes.*
 

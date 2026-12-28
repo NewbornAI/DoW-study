@@ -7,8 +7,8 @@ How does the retreat path get chosen? Does a second builder help? What does Very
 A few examples:
 
 - **Point-blank shots never miss.** Within 2.5 times the target's size, accuracy is ignored. ([hidden bonuses](notes/hidden-bonuses.md))
-- **Reinforcing a hurt squad is cheaper.** The new model arrives with the squad's average health, and you only pay for that share. ([map and economy](notes/map-and-economy-mechanics.md))
-- **High income is taxed.** Above 1,110 Requisition per minute, you keep only a third of anything extra. ([map and economy](notes/map-and-economy-mechanics.md))
+- **Reinforcing a hurt squad is cheaper.** The new model arrives with the squad's average health, and you only pay for that share. ([map and economy](notes/map-and-economy.md))
+- **High income is taxed.** Above 1,110 Requisition per minute, you keep only a third of anything extra. ([map and economy](notes/map-and-economy.md))
 - **Losing more Necrons can speed up a resurrection.** If a matching unit dies while your Resurrection Galleries are busy, it's lost, but the ones in progress finish sooner. ([faction mechanics](notes/faction-mechanics.md))
 - **Shift + Select All picks units across the whole map.** Without Shift, it only picks those on screen. ([controls](notes/controls.md))
 
@@ -23,21 +23,20 @@ Every note opens with a short summary, so you can stop there or read on for the 
 | [Controls](notes/controls.md) | Selection, hotkeys, control groups, camera, and which orders can be queued with Shift |
 | [Combat and hidden bonuses](notes/hidden-bonuses.md) | Armor, saves, accuracy, cover, melee, vision and stealth, and which mechanics don't exist |
 | [Faction mechanics](notes/faction-mechanics.md) | Space Marines, Orks, Necrons and Adeptus Mechanicus |
-| [Map and economy](notes/map-and-economy-mechanics.md) | Capturing, victory points, income tax, upkeep, refunds, building, reinforcing and veterancy |
+| [Map and economy](notes/map-and-economy.md) | Capturing, victory points, income tax, upkeep, refunds, building, reinforcing and veterancy |
 
 **How the game works inside**
 
 | Note | What it covers |
 |---|---|
-| [Skirmish AI](notes/ai.md) | How it plans, what each difficulty changes, how each faction plays, and its weak spots |
+| [Skirmish AI](notes/ai.md) | How it plans, what each difficulty changes, how each faction plays, its weak spots, and a list of shipped game settings |
 | [Movement and retreat](notes/pathfinding.md) | Pathfinding, steering, formations, and why squads retreat through enemies |
 | [Engine and performance](notes/performance.md) | Threads, what slows down big battles, performance settings, and launch flags |
 | [Rendering, materials and custom models](notes/rendering.md) | Hiding, fading, recolouring and replacing models, and the shader pitfalls to avoid |
 | [Animation, rigging and custom skeletons](notes/animation.md) | How units are animated, adding poses on top, swapping clips, rigging your own model, and testing it quickly |
 | [Modifying unit stats, weapons, abilities and upgrades](notes/unit-modding.md) | Where the numbers are, why some changes do nothing, damage multipliers, removing abilities, adding upgrades, and testing without restarts |
 | [Multiplayer, lobbies and modding safety](notes/multiplayer-and-lobbies.md) | Lockstep checksums, lobby slot wiring, HQ elimination (SP vs MP), and post-match profile safety |
-| [Fast automated matches](notes/automated-matches.md) | Running AI matches without a window at 11 to 17 times real speed, for testing mods |
-| [Config values](notes/game-config-values.md) | Selected game settings and AI difficulty values |
+| [Test bench](notes/test-bench.md) | Running AI matches without a window at 11 to 17 times real speed, for testing mods |
 
 ## Mod designs
 

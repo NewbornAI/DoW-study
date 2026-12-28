@@ -255,7 +255,7 @@ ModKit's notes describe what happens otherwise: an error on every frame, video m
 
 ## 6. Running without graphics
 
-With `-nographics`, the game still tries to register meshes and paint units, and crashes. Those calls have to be skipped. See [Fast automated matches](automated-matches.md).
+With `-nographics`, the game still tries to register meshes and paint units, and crashes. Those calls have to be skipped. See [Test bench](test-bench.md).
 
 ## Sources
 

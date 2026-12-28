@@ -133,5 +133,5 @@ The [retreat fix design](../mod-designs/retreat.md) builds on this section.
 ## Verification Log
 - **Constants** read directly from `GameAssembly.dll`: `AsyncMeshCollisionModel.SCALE = 10.0f` (`_UNK_1881a8ff0`), `PathJob.RepathDistance = 3.0f` (`_DAT_1881a89fc`), the steering smoothstep constant `3.0f` (`_UNK_1881a89fc`), `FightObstacleMargin = 1.0f`, melee threat radius `30.0f` (`_UNK_1881a9130`), and `ControlGraph` cell size `15.0f` (`_UNK_1881a9068`).
 - **Followed into called methods**: both `UnitBehaviour$$SetMoveTarget` overloads (`0x183183A50`, `0x183183D00`), `StopCurrentOrder` (`0x183185410`), the melee move-order exemption (`0x1830F47E0`), `ControlGraph$$FloodSafePathMap` and `GetSafePath`, `RetreatSystem$$TryGetRetreatPosition` (`0x18367AE70`), and the full `ScoreRetreatOption` formula (`0x18367F420`).
-- **Checked against shipped settings**: `TickRate = 16`, `EnableThreatAwareRetreat = true`, `RetreatReactionForceThreshold = 15.0` ([config values](game-config-values.md)).
+- **Checked against shipped settings**: `TickRate = 16`, `EnableThreatAwareRetreat = true`, `RetreatReactionForceThreshold = 15.0` ([shipped settings](ai.md#7-other-shipped-settings)).
 - **Tried to disprove**: searching both assemblies for `Suppression|Pinned` found nothing.
