@@ -1,129 +1,408 @@
-# Dawn of War IV — Procedural Animation & Custom Rig Iteration
+# Dawn of War IV — Animation, Rigging & Custom Skeletons
 
-*How custom-rigged units animate in Dawn of War IV, how to layer 360° torso twist and procedural firing animations on top of them, and how to iterate quickly offline and in-game.*
+*How the game animates its units and buildings, and how to change a pose, swap a clip, or bring in your own rigged model.*
 
 ## TL;DR
 
-- **Never mutate the donor skeleton.** Custom-rigged units typically copy bone poses from a hidden donor skeleton (`hip_JNT`, `spine_03_JNT`) every frame in `LateUpdate`. Modifying the donor bone corrupts the source deltas; instead, postfix the rig driver's `LateUpdate` and rotate only the custom rig's own bones.
-- **BattleLib `Y` maps to Unity `-Z`.** Converting simulation `Vector2D(X, Y)` to Unity world space as `(X, 0, +Y)` flips aim angles by 180°. Use `(X, 0, -Y)`.
-- **Track both units and structures.** If a torso-twist or barrel-aiming script only queries `Battle.UnitSystem`, kiting away from a building loses the target and sends shots in the walking direction. Query `Battle.StructureSystem` as well, and hold the last target for ~0.8 s after the last shot so the torso never turns away mid-burst.
-- **Sync strictly to real shots.** Never combine a target-hold grace window with a fallback firing timer — they form a feedback loop that keeps firing phantom shots after leaving range.
-- **Use world-up and aim-right axes + `FromToRotation` for barrels.** Bone-local `up`/`right` on spine/arm joints are rarely aligned with world space, and fixed counter-rotations cancel out to 0° net yaw. Aim barrels directly with `Quaternion.FromToRotation(wrist → muzzle, targetDir)` and drive reach/retract from a continuous phase-locked cosine curve rather than heavy smoothing (which averages rapid fire into static arms).
-- **Use `HDRP/Unlit` for opaque glowing parts (coils, tracers).** Cloned `HDRP/Lit` unit materials often suppress `_EmissiveColor` via `_UseEmissiveIntensity` / `_EmissiveExposureWeight`.
-- **Iterate in Blender first, verify in-game at 60 fps against an unarmed building.** Offline EEVEE renders take seconds; in-game, `Game.SpawnStructure(..., StructurePhaseSpawnOption.LastPhase, ...)` plus `UnityEngine.ScreenCapture.CaptureScreenshot` gives clean, Alt-Tab-safe 60 fps clips with zero return-fire clutter.
+- **Find out what drives your unit first.** Vehicles, walkers, monsters and some heroes use a normal Unity Animator controller. Ordinary infantry doesn't: its Animator has no controller, and the game mixes the clips itself.
+- **The smallest change is a pose on top.** Let the game animate the unit, then rotate a few bones in `LateUpdate`. This is enough for turning a torso, aiming a gun or adding recoil.
+- **To replace a clip on a vehicle**, use an `AnimatorOverrideController`. For infantry, the clip has to change before the model is first set up.
+- **A custom model can use the game's skeleton or its own.** Using the game's gives you every stock animation for free. Your own allows any body shape, but you have to move the bones.
+- **Changing clips can change gameplay.** The lengths of infantry knockdown and stumble clips are fed into the simulation. Poses added on top are visual only.
+- **Tune motion in Blender, then check it in the game.** Restarting the game for every small change is far too slow.
 
----
+Most of this comes from reading the game's code. The custom skeleton, layered poses and aiming were also seen working in-game, on one unit. The [verification log](#verification-log) says which is which.
 
-## 1. Custom-rigged units and hook order
+## 1. What animates what
 
-Custom models that replace a stock unit (for example, a custom Necron Destroyer cloned from a Skorpekh Lord) attach a sibling `SkinnedMeshRenderer` hierarchy under `VehicleVisualPuppet.Model.transform` alongside the hidden donor skeleton:
+| On screen | Animated by | Where to look |
+|---|---|---|
+| Vehicles, walkers, monsters, some heroes | A Unity Animator controller, fed with parameters | `VehicleVisualPuppet`, `VehicleData` |
+| Infantry | Clips mixed in code through a Unity playable graph | `VisualPuppetController`, `ModelData.Animations` |
+| Buildings | Animator controllers and Unity timelines | `StructureAnimationController` |
+| Units doing something special: sync kills, some abilities, building, repairing | Single clips, played directly | `WrappedAnimator.Play` (`0x180DCFF50`) |
+| Feet on uneven ground | Final IK, an inverse kinematics library, on models set up for it | `GrounderIK`, `WalkerIKFootHandler` |
 
-```text
-<donor_base>(Clone)
-├── hip_JNT / spine_03_JNT / L_leg_* / R_leg_*   (donor skeleton, driven by Unity Animator)
-└── CustomRigRoot
-    └── pelvis (legs attach here; follows donor hip_JNT)
-        └── spine (upper torso + head + weapon arms attach here)
+"Vehicle" is the game's word for anything that isn't squad infantry. The Skorpekh Lord, a hero on legs, is one.
+
+A "puppet" is the visible side of a unit. The simulation decides where the unit is and what it attacks, and the puppet only shows it. Puppets are pooled, so one model object can serve several units in turn.
+
+### Look inside a model
+
+Names of bones, clips and parameters differ from model to model. List them before you write anything else:
+
+```csharp
+foreach (var a in modelRoot.GetComponentsInChildren<Animator>(true))
+{
+    var ctrl = a.runtimeAnimatorController;
+    Log.LogInfo($"{a.name}: controller={(ctrl ? ctrl.name : "none")}, bones exposed={a.hasTransformHierarchy}");
+    if (!ctrl) continue;
+    foreach (var p in a.parameters) Log.LogInfo($"  parameter {p.name} ({p.type})");
+    foreach (var c in ctrl.animationClips) Log.LogInfo($"  clip {c.name}, {c.length:F2} s");
+}
+foreach (var t in modelRoot.GetComponentsInChildren<Transform>(true))
+    Log.LogInfo($"  bone {t.name}, parent {t.parent?.name}");
 ```
 
-### Reliable visual discovery
-- Hook `VehicleVisualPuppet.UpdateVisibility` (postfix) to discover live unit visuals:
-  - Check `__instance.IsVisible` and `Battle.UnitSystem.TryGetUnitInfo(__instance.UnitEntityId, out _, out string unitId)`.
-  - Store `__instance.UnitEntityId` directly rather than matching by world position.
-  - Grab `Transform root = __instance.Model?.transform` and filter out destruction VFX prefabs (names containing `"destruction"`), which also pass through `UpdateVisibility` when a unit dies.
+- `controller=none` on infantry is normal.
+- `bones exposed=False` means Unity has stripped the bone objects to save time. You can't rotate a bone that isn't there. [Section 5](#if-the-bones-are-missing) explains how to get them back.
 
-### Why hook order matters
-- If a custom rig drives its bones from the donor skeleton in a `LateUpdate()` method, running a separate `MonoBehaviour.LateUpdate()` races against it and may be overwritten on the same frame.
-- Postfix the rig driver's `LateUpdate()` directly so procedural bone rotations always compose cleanly *after* the leg walk cycle and donor pose copy have finished for that frame.
+## 2. Choosing an approach
 
----
+| You want to | Use | Watch out for |
+|---|---|---|
+| Turn, aim, lean, add recoil | [A pose on top](#3-adding-a-pose-on-top) | Must run after the game's animation |
+| Replace one clip on a vehicle | [An override controller](#vehicles) | The game has an override of its own |
+| Replace infantry clips | [The unit's animation set](#infantry) | Already created models, and the simulation |
+| New body, same movements | [Your mesh on the game's skeleton](#a-your-mesh-on-the-games-skeleton) | Bone names, bind poses |
+| New body shape, extra arms or legs | [Your own skeleton](#b-your-own-skeleton) | You must move every bone |
+| Only change the look | Nothing from this note | See [Rendering](rendering.md) |
 
-## 2. 360° Torso Twist While Moving
+## 3. Adding a pose on top
 
-To let a unit fire in 360° while moving without re-animating every walk-and-shoot direction, rotate only the custom spine bone (the joint above the legs and below the torso/arms) around world `Vector3.up`:
+The game works out the unit's pose, then you adjust it before it's drawn. The original walk, idle and attack animations keep working underneath.
 
-1. **Weapon data (simulation side):**
-   - Enable moving fire: `wsim.EnablingState |= CombatState.Standing | CombatState.Moving`.
-   - Open the firing arc: `mountSim.AimLeftAngle = 180f`, `mountSim.AimRightAngle = 180f`, `wsim.AttackConeAngle = 360f`, `wsim.RotateWhileShooting = true`, `wsim.AimSpeed = Math.Max(wsim.AimSpeed, 720f)`.
-2. **Target lookup (visual side):**
-   - Query the unit's `BattleSlotId` and centroid `Vector2D` from `Battle.UnitSystem`.
-   - Scan enemy units (`Battle.UnitSystem.GetAllUnitEntityIds`, filtering active units with `memberCount > 0` and `slot != selfSlot && (int)slot > 0`).
-   - Scan enemy structures (`Battle.StructureSystem.GetStructuresEntityIds`, checking `IsStructure(id, out var sid)`, `GetBattleSlotId(sid)`, and `GetStructurePosition(sid)`).
-   - Convert BattleLib deltas to Unity horizontal vectors with **`dz = -(targetPos.Y - selfPos.Y)`**.
-   - Compute `desiredYaw = Vector3.SignedAngle(rootForwardFlat, targetDirFlat, Vector3.up)`, advance `currentYaw = Mathf.MoveTowardsAngle(currentYaw, desiredYaw, 540f * dt)`, and apply:
-     ```csharp
-     spine.rotation = Quaternion.AngleAxis(currentYaw, Vector3.up) * spine.rotation;
-     ```
-3. **Out-of-range grace hold:**
-   - Cache `LastTargetPos` whenever a target is in range.
-   - If the unit walks out of range while finishing a burst, keep `targetWorldPos = LastTargetPos` for `~0.8 s` after the last real shot before blending `desiredYaw` back to `0°`.
+### Find the units
 
----
+```csharp
+[HarmonyPatch(typeof(VehicleVisualPuppet), nameof(VehicleVisualPuppet.UpdateVisibility))]
+static class FindUnits
+{
+    static void Postfix(VehicleVisualPuppet __instance)
+    {
+        if (!__instance.IsVisible) return;
+        Transform root = __instance.Model?.transform;
+        if (root == null) return;
+        if (!Battle.UnitSystem.TryGetUnitInfo(__instance.UnitEntityId, out _, out string unitId)) return;
+        // If unitId is yours, remember root and UnitEntityId.
+    }
+}
+```
 
-## 3. Procedural Multi-Arm Firing Animation
+- For infantry, the matching class is `RunAndGunVisualPuppet`.
+- **Remember the unit's ID**, not its position. Matching by position fails as soon as two units stand close together.
+- **Skip wrecks.** When a vehicle dies, a destruction model goes through the same method. Its name contains `destruction`.
+- **Expect reuse.** The same `root` can come back later with a different unit.
 
-When driving individual weapon arms procedurally on top of the twisted torso:
+### Run at the right moment
 
-### Common pitfalls (verified in-game)
-- **Zero-net-yaw counter-rotations:** If the rest pose spreads arms outward (e.g. 45–60° to the sides), swinging the shoulder inward by `30°` and counter-rotating the elbow/forearm/wrist by `+30°` cancels to `0°` net yaw — the barrel never points at the target.
-- **Bone-local axes:** Using `torso.up` and `torso.right` on an imported Maya/Unity spine bone rotates arms along tilted local axes instead of horizontal sweep and vertical recoil. Always build the frame from world `Vector3.up` and `aimRight = Vector3.Cross(Vector3.up, aimForwardFlat).normalized`.
-- **Over-damped smoothing at high fire rates:** At ~5 shots/sec (`0.20 s` per shot), an exponential filter like `1 - exp(-6 * dt)` averages rapid extend/retract steps down to near-zero, making the arms look static.
+Unity applies animation after `Update` and before `LateUpdate`. A rotation set in `Update` is therefore overwritten in the same frame, so use `LateUpdate`:
 
-### Pattern that works
-1. **Strict 1:1 shot sync:** Trigger each gun's `fireTime[i] = now` only when the rig/weapon's real shot cursor advances (no fallback timer).
-2. **Phase-locked cosine curve:** Compute `phase = Mathf.Clamp01((now - fireTime[i]) / cycleDur)` across the full N-gun cycle:
-   - `0.00..0.14`: extended (`+1.0`) with sine recoil kick.
-   - `0.14..0.52`: cosine-eased retraction (`+1.0 → -1.0`) while cooling.
-   - `0.52..0.70`: held retracted (`-1.0`) cooling down.
-   - `0.70..1.00`: cosine-eased forward sweep (`-1.0 → +1.0`) preparing for the next shot.
-3. **Exact barrel alignment:** For the active/preparing arm (`aimWeight > 0`), measure the actual world vector from `wrist.position` to `muzzle.position` and align it to `targetDir`:
-   ```csharp
-   Quaternion qFore = Quaternion.FromToRotation(barrelDir0, targetDir);
-   forearm.rotation = Quaternion.Slerp(Quaternion.identity, qFore, aimWeight * 0.35f) * forearm.rotation;
+```csharp
+public class PoseLayer : MonoBehaviour
+{
+    public PoseLayer(IntPtr ptr) : base(ptr) { }
 
-   Quaternion qWrist = Quaternion.FromToRotation(barrelDir1, targetDir);
-   wrist.rotation = Quaternion.Slerp(Quaternion.identity, qWrist, aimWeight) * wrist.rotation;
-   ```
-   Apply vertical recoil pitch (`Quaternion.AngleAxis(-recoil * 18f, aimRight)`) afterward.
+    void LateUpdate()
+    {
+        // rotate bones here
+    }
+}
+```
 
----
+Register the class once with `ClassInjector.RegisterTypeInIl2Cpp<PoseLayer>()` before you add it to an object.
 
-## 4. Per-Gun Emissive Cooldown & Tracer Bolts in HDRP
+If another script also moves the bones in `LateUpdate`, such as a custom rig or the foot IK, you can't rely on which one runs first. Add a Harmony postfix to that script's method instead, so that yours always runs after it.
 
-- **Why `HDRP/Lit` clones stay dark:** Cloning a unit's `HDRP/Lit` material inherits `_UseEmissiveIntensity` and `_EmissiveExposureWeight` settings that can clamp or suppress `_EmissiveColor` on newly created primitives.
-- **Reliable opaque glow:** Use `Shader.Find("HDRP/Unlit")` with `_UseEmissiveIntensity = 0`, `_EmissiveExposureWeight = 0`, and write HDR RGB values to `_UnlitColor` / `_BaseColor` / `_EmissiveColor`. (As noted in [rendering.md](rendering.md), avoid `HDRP/Unlit` if you need alpha transparency, but it is ideal for opaque emissive coils and tracer bolts.)
-- **Calibration (tested in-game):**
-  - Barrel heat/cooldown glow: `hdrGain = Mathf.Lerp(0.45f, 2.1f, heat) + flash * 2.4f` gives a readable emerald cooldown without white bloom washing out the torso.
-  - Energy tracer bolts: a pooled thin capsule (`0.032 m` radius × `1.65 m` length, `hdr ≈ 3.2`, ~48 m/s) spawned at `muzzle.position` on each real shot matches native Necron gauss visuals cleanly.
+### Rotate, don't replace
 
----
+Multiply your rotation with the one already there:
 
-## 5. Reproducing & Iterating Quickly
+```csharp
+bone.rotation = Quaternion.AngleAxis(yaw, Vector3.up) * bone.rotation;
+```
 
-Restarting Dawn of War IV takes ~2 minutes per build, which is too slow for tuning joint angles and timing. A two-stage loop works much better:
+- **Use world axes**, such as `Vector3.up` and the unit's own right-hand direction. A bone's local axes depend on how the artist built the rig and are often tilted.
+- **Start from a fresh pose every frame.** This line adds to the current rotation. If nothing has rewritten the bone since the last frame, the rotation piles up and the bone spins. On your own skeleton, copy the rest pose first. On the game's, stop when the unit isn't visible, because Unity may stop animating it.
+- **Rotate the highest bone that does the job.** Everything below it follows. For a torso turn, that is the lowest spine bone above the legs.
 
-### Stage 1 — Offline 60 fps iteration in Blender
-1. Export the custom rig's mesh (`vertices`, `uvs`, `triangles`, 4-bone `indices`/`weights`, bone rest positions/parents) plus its diffuse and emissive textures into a `.blend` scene via a headless Blender Python script (`blender --background --python preview.py`).
-2. Convert Unity coordinates `(X right, Y up, Z forward)` to Blender `(X right, Y forward, Z up)` and flip triangle winding `(a, c, b)`.
-3. Keyframe the exact procedural bone math at 60 fps and render both a **front/3-quarter** camera and a **90° side-profile** camera with `BLENDER_EEVEE`. Profile shots expose forward reach, recoil overshoot, and rest-pose barrel misalignment that front-on views hide.
-4. Stitch frames into MP4 + contact sheets with `ffmpeg`:
-   ```bash
-   ffmpeg -y -framerate 60 -i frames_profile/f_%03d.png -c:v libx264 -pix_fmt yuv420p profile_60fps.mp4
-   ffmpeg -y -framerate 60 -i frames_profile/f_%03d.png \
-     -vf "select='not(mod(n,7))',scale=480:360,drawtext=text='f%{n}':x=10:y=10:fontsize=24:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=4x4" \
-     -frames:v 1 profile_sheet.png
-   ```
+### Turn a torso toward a target
 
-### Stage 2 — Clean in-game 60 fps verification
-1. **Use an unarmed enemy building as the target:** Spawn a finished structure via:
-   ```csharp
-   ServiceLocator.GetService<KingArt.GameLib.Game>()?.SpawnStructure(
-       "bdg_adm_production1_s1", (BattleSlotId)2,
-       StructurePhaseSpawnOption.LastPhase, targetPos, 0f);
-   ```
-   An unarmed building has high HP and produces zero return-fire explosions or plasma flashes.
-2. **Avoid the red occlusion silhouette:** Place the building off to the side of the unit (perpendicular to the camera sightline) rather than directly behind the unit in screen space; otherwise the game's enemy-behind-occluder pass paints a bright red silhouette over the unit's arms.
-3. **Zoom and capture directly from Unity:**
-   - Focus `RTSCamera` on the unit and lower `ZoomTarget` (e.g. `0.16–0.22`).
-   - Record consecutive frames at 30–60 fps from `Update()` using `UnityEngine.ScreenCapture.CaptureScreenshot(path)`. Unlike desktop screen grabbers (`x11grab`), Unity's `ScreenCapture` grabs the game's render buffer directly even when the window is unfocused.
-   - Stitch the PNG sequence into an MP4 and 4×4 contact sheet with `ffmpeg` to inspect firing cadence, barrel alignment, recoil, and out-of-range transitions frame by frame.
+```csharp
+Vector3 toTarget = targetPosition - root.position;
+toTarget.y = 0f;
+float wantedYaw = Vector3.SignedAngle(root.forward, toTarget, Vector3.up);
+yaw = Mathf.MoveTowardsAngle(yaw, wantedYaw, degreesPerSecond * Time.deltaTime);
+torso.rotation = Quaternion.AngleAxis(yaw, Vector3.up) * torso.rotation;
+```
+
+Keep one `yaw` per unit. When there is no target, set `wantedYaw` to 0 so the torso turns back smoothly.
+
+**Positions from the simulation need one axis flipped.** Simulation `Y` is Unity `-Z`. If your unit faces exactly the wrong way, this is why:
+
+```csharp
+Vector3 world = new Vector3(sim.X, height, -sim.Y);
+```
+
+If you search for the target yourself, look through both `Battle.UnitSystem` and `Battle.StructureSystem`. Buildings aren't units.
+
+### Point a gun at a target
+
+Don't try to work out the angles of each joint by hand. Measure where the barrel points now, and rotate by the difference:
+
+```csharp
+Vector3 barrel = (muzzle.position - wrist.position).normalized;
+Vector3 wanted = (targetPosition - muzzle.position).normalized;
+Quaternion turn = Quaternion.FromToRotation(barrel, wanted);
+wrist.rotation = Quaternion.Slerp(Quaternion.identity, turn, weight) * wrist.rotation;
+```
+
+A `weight` of 1 aims exactly, and lower values blend with the original pose. To make the arm look less stiff, apply part of the turn to the forearm first, then measure again and let the wrist do the rest. Add recoil last.
+
+### Follow the real shots
+
+An attack animation should start when the weapon fires, not on a timer of your own. The game starts its own attack animations in these two methods, which are good places for a postfix:
+
+| Unit | Method |
+|---|---|
+| Vehicles | `AnimatorVisualWeaponAnimationModule$$StartAttack` (`0x180BA1F30`) |
+| Infantry | `CombatLayerVisualWeaponAnimationModule$$StartAttack` (`0x180BA30D0`) |
+
+They are in `Code.Gameplay.Weapons.Modules`. We haven't measured whether they run once per shot or once per burst for every weapon, so log them for yours first. The muzzles themselves are the `EffectBones` listed in the unit's `WeaponData`.
+
+- **Keep aiming briefly after the last shot.** Otherwise the unit turns away while its final shots are still leaving.
+- **Never let that delay trigger more shots.** A fallback timer that fires "while aiming" keeps the aim alive, which keeps the timer alive, and the unit shoots forever.
+- **Match the smoothing to the fire rate.** Heavy smoothing on a fast weapon averages the movement away, and the arms look frozen. Work out the pose from the time since the last shot instead: kick, return, rest.
+
+### Aiming that the game already does
+
+Before writing your own aiming, check whether the model has it. Each weapon in `WeaponData` can name an `AimBone` and a set of Animator parameters (`AnimCtrl`):
+
+| Field | Meaning |
+|---|---|
+| `AimH`, `AimV` | Horizontal and vertical aim. The horizontal value is the current angle compared with the weapon's limit on that side |
+| `Shoot` | Trigger, set when an attack starts |
+| `Shooting` | On/off, set while attacking |
+| `Aiming`, `Turning`, `Charging`, `CoolingDown` | Other weapon states |
+
+**Widening a weapon's firing arc also changes its aim animation.** The limits are `AimLeftAngle` and `AimRightAngle`. Raise them from 90° to 180°, and a target at 90° gives `AimH` a value of about 0.5 instead of 1. The model then turns only half as far as before, and it won't have poses for the new angles. A wider arc usually needs a torso turn as well.
+
+That is only the visual side. Whether a unit may fire while moving, or at all angles, is decided by its simulation data (`EnablingState`, `AttackConeAngle` and the same aim limits). Changing those changes gameplay.
+
+## 4. Replacing clips
+
+A clip is tied to a skeleton by the names and paths of its bones, unless both use Unity's humanoid format. A clip made for one unit generally won't work on another with a different skeleton.
+
+You can't build an `AnimationClip` from a plain file at runtime the way you can load a PNG. Make it in the Unity editor, put it in an AssetBundle built with the game's Unity version (6000.3.23f1), and load that. We haven't tried this in the game.
+
+### Vehicles
+
+```csharp
+var animator = puppet.Animator;
+var custom = new AnimatorOverrideController(animator.runtimeAnimatorController);
+custom["original clip name"] = myClip;
+animator.runtimeAnimatorController = custom;
+```
+
+This keeps the controller's logic and swaps only the clip.
+
+- **The game does the same thing.** `VehicleVisualPuppet$$ChangeAnimatorController` (`0x1807B7A10`) switches to the override in `VehicleData.AnimationConfig` and back, for example after an upgrade. That replaces yours, so apply it again afterwards.
+- **Assigning a controller restarts the animation.** Do it when the model appears, not in the middle of a fight.
+- **Put the original back** when the unit goes away, because the model is reused.
+
+You can also drive the parameters that the controller already has. These are the names that `VehicleVisualPuppet` looks for. A controller usually has only some of them:
+
+| Parameters | Meaning |
+|---|---|
+| `speed`, `speed_current`, `desired_speed`, `is_stopping` | Movement |
+| `move_X`, `move_Y`, `centrifugal` | Direction of movement, and leaning in turns |
+| `turn`, `turn_current`, `turnDegree` | Turning |
+| `charge`, `retreating`, `hostile`, `hostility`, `shotAt` | Situation |
+| `hit`, `hit_X`, `hit_Y` | Being hit, and from where |
+| `deploy_state` | Deploying |
+| `sync_action`, `codi_active`, `codi_steering`, `codi_steering_exiting` | Sync kills and close-combat choreography (the "combat director") |
+| `random`, `random_constant` | Variation between models |
+
+`UpdateAnimationController` (`0x1807B6720`) writes many of these as the unit updates, so a value you set yourself may not last. Add a postfix there if you need to change one.
+
+### Infantry
+
+`VisualPuppetController$$Init` (`0x18081A840`) removes the Animator's controller and builds its own mix of clips. As a result:
+
+- `SetTrigger`, `SetFloat` and override controllers should have no effect here, since there is no controller to receive them.
+- The clips come from the unit's `ModelData.Animations`: `Movement`, `Combat`, `Standing` and `Reactions`. Some units have a second set for another combat style.
+- Aiming blends nine poses: left, forward and right, each with a level, an up and a down version. Attacks play on the upper body through a mask (`UpperBodyMask`), while the legs keep walking.
+
+The mix is built **once per model**, when the model is first set up. Clips changed later don't reach models that already exist, including those waiting in the pool, so make the change before the battle loads.
+
+The sets don't hold clips directly. They hold addresses (`AssetReferenceAnimationClip`), which `AnimationClipCache` turns into clips. Pointing an entry at another clip that ships with the game is the simplest swap. For a clip of your own, you would have to return it from that lookup. We haven't tried either.
+
+### When a clip changes the simulation
+
+`ModelData$$ModifySimulationData` (`0x181170220`) reads the lengths of the knockdown and stumble clips and passes them to the simulation, as the time a model spends in the air, landing and recovering.
+
+So a longer stumble clip isn't only a visual change: the model really does recover later. In multiplayer, players with different clips would probably desync. Keep the original length for these clips, or use them in single-player only.
+
+### Buildings
+
+Construction, production and upgrades play timelines. The Animators also get parameters: `health`, `construction_stage`, `producing`, `production_finished`, `researching`, `upgrading`, `ability_active` and `conquer`. An override controller should work as it does for vehicles, but we haven't tested it.
+
+## 5. Rigging a custom model
+
+A skinned mesh needs four things: vertices, bones, **weights** (which bones move each vertex, up to four here) and **bind poses** (where each bone was when the mesh was attached to it).
+
+First, choose whose bones to use.
+
+### A. Your mesh on the game's skeleton
+
+Best for new armour, a new body or a similar creature. The stock animations move your mesh with no extra code.
+
+1. Get the skeleton's bone names, parents and rest positions, using the listing in [section 1](#look-inside-a-model).
+2. In Blender, fit your mesh to that skeleton in its rest pose, and paint the weights.
+3. Export vertices, weights, bone names and bind poses.
+4. In the game, find each bone **by name** and build the `bones` array in the same order as your bind poses.
+
+Names can appear twice in one model. If one does, compare the full path from the Animator down.
+
+### B. Your own skeleton
+
+Needed when the body has a different shape, such as extra arms. Create one `GameObject` per bone and move them yourself in `LateUpdate`.
+
+You rarely need to animate everything by hand. **Keep the original model, hide its mesh and let it go on animating**, then copy what you can use:
+
+```text
+original model
+├── its own skeleton          still animated by the game, mesh hidden
+└── your rig
+    └── pelvis                copies the original hip and legs
+        └── torso             your own movement
+            └── arms, head    your own movement
+```
+
+- **Copy the change, not the pose.** Two skeletons rarely rest in the same position. Take how far the original bone has moved from its rest pose, and apply that to yours.
+- **Never rotate the original's bones to move yours.** They are your input, and the change comes back distorted. Adjust your own bones after copying.
+- **Give the legs and the torso separate branches.** Otherwise you can't turn one without the other.
+- **Hide the original with `forceRenderingOff`**, not `SetActive(false)`, which stops its animation too.
+
+### Build the mesh
+
+```csharp
+var mesh = new Mesh();
+if (vertices.Length > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+mesh.vertices = vertices;
+mesh.normals = normals;
+mesh.uv = uvs;
+mesh.triangles = triangles;
+mesh.boneWeights = weights;        // each vertex's weights must add up to 1
+mesh.bindposes = bindposes;        // same order as bones
+mesh.RecalculateBounds();
+mesh.RecalculateTangents();
+
+var go = new GameObject("MyModel");
+go.transform.SetParent(original.transform, false);
+var smr = go.AddComponent<SkinnedMeshRenderer>();
+smr.sharedMesh = mesh;
+smr.bones = bones;
+smr.rootBone = original.rootBone;
+smr.localBounds = original.localBounds;   // enlarge if your model is bigger
+smr.sharedMaterial = material;
+original.forceRenderingOff = true;
+```
+
+`original` is the unit's own `SkinnedMeshRenderer`. With your own skeleton, set `rootBone` to one of your bones, and choose bounds to match.
+
+If you don't have bind poses, compute them while the bones are in their **rest pose**, before anything has animated them:
+
+```csharp
+for (int i = 0; i < bones.Length; i++)
+    bindposes[i] = bones[i].worldToLocalMatrix * meshRoot.localToWorldMatrix;
+```
+
+Materials, LOD changes, shadows and pooling are covered in [Replacing a model](rendering.md#4-replacing-a-model).
+
+### From Blender to Unity
+
+- **Swap the axes.** Blender's up is Z and Unity's is Y: `(x, y, z)` becomes `(x, z, y)`, both ways.
+- **Flip the triangles.** That swap mirrors the model, so change each triangle `(a, b, c)` to `(a, c, b)`. If your model looks inside out, this is the usual cause.
+- **Convert rotations and bind poses too**, not only positions.
+- **Limit weights to four bones per vertex** and normalise them.
+
+### If the bones are missing
+
+When `hasTransformHierarchy` is `false`, Unity can put the bones back:
+
+```csharp
+AnimatorUtility.DeoptimizeTransformHierarchy(animator.gameObject);
+```
+
+Undo this with `OptimizeTransformHierarchy` when you're done, and list the bones that were exposed before, such as weapon attachment points. Both calls can move those objects to a different parent, so save their parents first. DoW4 ModKit handles all of this.
+
+### Common problems
+
+| What you see | Likely cause |
+|---|---|
+| Mesh explodes or stretches to the ground | Bones and bind poses in a different order, or weights that don't add up to 1 |
+| Mesh is twisted, but in one piece | Bind poses taken from an animated pose |
+| Model is inside out | Triangles not flipped |
+| Model never moves | Bones stripped, or `bones` pointing at the wrong objects |
+| A bone spins faster and faster | Rotation added every frame without a fresh pose |
+| Pose has no effect | Applied before the animation, or on a skeleton whose mesh is hidden |
+| Faces exactly the wrong way | Simulation `Y` not flipped |
+| Model disappears near the screen edge | Bounds too small |
+
+## 6. Testing without wasting hours
+
+### Tune in Blender first
+
+A restart takes about two minutes, while a Blender preview takes seconds. Load your mesh and skeleton, apply the same bone math as your plugin, and render a short clip.
+
+- **Look from the side as well as the front.** A gun that points slightly off target looks fine from the front.
+- **Render at 60 fps.** Recoil lasts only a few frames, and lower rates hide it.
+
+### Then check it in the game
+
+- **Give the unit an unarmed enemy building to shoot at.** It survives for a long time and doesn't shoot back, so nothing covers your model. `SpawnStructure` can place a finished one:
+
+  ```csharp
+  ServiceLocator.GetService<KingArt.GameLib.Game>()?.SpawnStructure(
+      "bdg_adm_production1_s1", (BattleSlotId)2,
+      StructurePhaseSpawnOption.LastPhase, position, 0f);
+  ```
+
+- **Place it beside the unit, not in front of or behind it.** The game draws a red outline over units that overlap on screen.
+- **Record from inside the game** with `ScreenCapture.CaptureScreenshot(path)`, once per frame. It works even when the window is covered.
+- **Put the frames on one sheet** to compare them side by side:
+
+  ```bash
+  ffmpeg -framerate 60 -i frame_%03d.png -vf "select='not(mod(n,6))',scale=480:-1,tile=4x4" -frames:v 1 sheet.png
+  ```
+
+- **Test more than standing still:** walking away while shooting, losing the target, going out of range, dying, and two of the same unit side by side.
+
+## 7. Worked example: the Hexmark Destroyer
+
+This unit has six guns and three legs. It is a custom model by another modder, built on the game's Skorpekh Lord, and it came with no animation clips. We added a turning torso and a firing animation, using only the techniques above.
+
+| Problem | What solved it |
+|---|---|
+| No stock unit has this body | Its own skeleton of 57 bones, with pelvis, legs and basic arm movement copied from the hidden Skorpekh Lord |
+| It should walk one way and shoot another | Turn only the bone above the legs, up to 540° per second |
+| The first attempt turned the original's spine | That spine was the input for the copy. Turning the custom torso after the copy fixed it |
+| The torso faced backwards | Simulation `Y` is Unity `-Z` |
+| The guns pointed outward while firing | The hand-made joint angles cancelled each other out. Measuring from wrist to muzzle fixed it |
+| The arms looked frozen in the game | Too much smoothing for 5 shots per second. A curve based on the time since each gun's last shot fixed it |
+| It turned away from buildings when walking off | The target search covered only units |
+| The last shots went the wrong way | Keep the last target for 0.8 seconds after the final shot |
+| It kept firing out of range | A fallback timer and that 0.8 seconds kept each other alive. The timer was removed |
+
+The six arms take turns. Over one full cycle, each spends about 14% extended and firing, 38% pulling back, 18% resting and 30% reaching forward again. The shoulder swings from 24° back to 46° forward.
+
+Each barrel also glows and cools down. A copied `HDRP/Lit` material stayed dark between shots, so the glow uses `HDRP/Unlit`, which works well for solid, bright parts. It can't be made transparent here: see [Rendering](rendering.md#make-it-see-through).
+
+## Sources
+
+- **The game's code**, for build `27447005`: the classes, methods, addresses and parameter names above.
+- **Hexmark Destroyer**: the model and base mod are by another modder. The torso turning, firing animation and test setup are ours.
+- **DoW4 ModKit 0.5.0** (MIT licence), for skinned infantry and stripped bones.
+- **General Unity knowledge**, for the parts that aren't specific to this game.
+
+## Verification Log
+
+- **Checked in the decompiled code**: `VisualPuppetController$$Init` clearing the controller and building the graph once; `ChangeAnimatorController` switching both ways; `UpdateAnimationController`; the parameter names, read from the game's own text table; `AimH` being divided by the aim limits (`UpdateAnimatorAimParameters`, `0x180BAA8E0`); `Shoot` and `Shooting` being set in `StartAttack`; and clip lengths going into `ModifySimulationData`.
+- **Seen in-game on 2026-12-28**, on the Hexmark only: a custom skeleton following a hidden original, a torso turn after `LateUpdate`, aiming from wrist to muzzle, the axis flip, the unarmed building and recording from inside the game. Checked in 60 fps captures, and by playing.
+- **Compiled against the game's assemblies, but not run**: the model listing, the `StartAttack` hooks, the override controller and the mesh-building code, in the form shown here.
+- **From ModKit's code, not tested by us**: your mesh on the game's skeleton, and restoring stripped bones.
+- **Inferred, not tested**: the effect of a wider arc on the aim animation, the risk of a desync from changed clip lengths, Animator calls having no effect on infantry, and changes to infantry animation sets.
+- **From general Unity knowledge, not checked in this game**: AssetBundle clips, humanoid clips, the restart when a controller is assigned, and the table of common problems, apart from the wrong facing and the pose with no effect.
+- **Not tested**: poses added to a stock unit's own skeleton, infantry, buildings, foot IK, reused models and multiplayer.
+- **Corrected**: the first version of this note described only the Hexmark's animation. It also recommended hooks and numbers that apply to that unit alone.

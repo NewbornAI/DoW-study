@@ -8,7 +8,7 @@
 - **To make a unit see-through, use a transparent `HDRP/Lit` material.** We tested it in-game. Fading the unit's own shader the same way doesn't work.
 - **Alpha clipping does nothing on `HDRP/Lit` here.** To cut holes, use a transparent material with a texture that has holes in it, or copy one of the game's own cutout materials.
 - **Units change material when they change level of detail (LOD).** A material you set directly on a renderer gets replaced. The game has an override slot that survives this, but its own effects use the same slot.
-- **`HDRP/Lit` works for custom models.** Our Hexmark Destroyer is drawn with it in-game. Avoid `HDRP/Unlit`: it can't be made transparent here.
+- **`HDRP/Lit` works for custom models.** The Hexmark Destroyer, a custom unit, is drawn with it in-game. `HDRP/Unlit` is fine for solid, glowing parts, but it can't be made transparent here.
 - **Models are pooled and reused.** Undo your changes when a unit disappears, or they may show up on another one.
 - **Visual changes shouldn't desync multiplayer**, as long as they never touch the simulation. This is a conclusion from the code, not a test.
 
@@ -205,7 +205,7 @@ static Shader FindLoaded(string name)
 }
 ```
 
-Use `HDRP/Lit`. ModKit found `HDRP/Unlit` missing in-game. We did find it, but its transparent version doesn't work.
+Use `HDRP/Lit` for most things. ModKit found `HDRP/Unlit` missing in-game. We did find it, and it works for solid, glowing parts such as hot gun barrels, but its transparent version doesn't work.
 
 ### Property names
 
@@ -260,7 +260,7 @@ With `-nographics`, the game still tries to register meshes and paint units, and
 ## Sources
 
 - **The game's code**, for build `27447005`: the classes, methods and addresses named above.
-- **Hexmark Destroyer**, our work in progress, for custom skinned models and torso turning.
+- **Hexmark Destroyer**, a custom unit by another modder that we tuned and animated, for custom skinned models and torso turning.
 - **DoW4 ModKit 0.5.0** (MIT licence), for its source code and the in-game problems its authors recorded there.
 - **General Unity and HDRP knowledge**, for the parts that aren't specific to this game.
 
