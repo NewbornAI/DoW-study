@@ -1,32 +1,32 @@
-# Dawn of War IV — Modifying Unit Stats, Abilities & Upgrades
+# Dawn of War IV — Adding & Modifying Units (Stats, Abilities & Upgrades)
 
-*How to tune unit health, armor, invulnerability saves, weapon damage tables, recruitment costs, inherited hero abilities, and wargear upgrades in a mod — and the runtime pitfalls to watch out for.*
+*How to modify unit health, armor, invulnerability saves, weapon damage tables, recruitment costs, inherited hero abilities, and wargear upgrades — and the runtime pitfalls modders hit when adding or cloning units.*
 
 ## TL;DR
 
-- **Skirmish mode overrides base fields.** Setting `sim._invulnerabilitySave = 0f` or `opt._buildCost` alone does nothing if `_skirmishOverrides` contains a skirmish value; update the matching entry in `_skirmishOverrides._floatOverrides` / `_resourceCostsOverrides` and clear cached totals.
-- **Regular infantry use `DamageModelTag.Infantry` (2), not `LightInfantry` (1).** Always set efficiency on both indices and clear `_cachedCombinedDamageEfficiency = null`.
-- **Cloning a hero leaves hero abilities behind.** Dropping `HeroData` does not remove `abi_nec_general_hero_reinforcement_lord` (which heals ~8% HP every 5 s in combat). Strip it via `BattleView.AbilitySystemActor.GetAbilityActor(...)` + `Battle.AbilitySystem.RemoveAbility(...)` once the actor syncs (1 frame after spawn).
-- **Avoid `FillEntityAbilitiesInto` for `AbilityId` / `AbilityType`.** Under IL2CPP, its `ValueTuple` struct fields marshal as garbage values and `RemoveAbility` silently returns `false`.
-- **Bind custom wargear upgrades right before `UpgradeSystem.InitializeUpgradeSlots`.** Startup hooks run before player battle slots exist; binding in a prefix ensures `UpgradeSystem` sees the option for both purchasable and pre-installed (`PreInstalledUpgradeIdentifier`) upgrades.
-- **Zero-restart balance tuning works live.** Re-applying `UnitData` / `WeaponData` changes before spawning new units takes effect immediately, and stepping `LocalCommandHandler.Update(1f / 16f, true)` runs arena duels at 10–15× speed.
+- **Skirmish mode overrides base fields.** Editing `_invulnerabilitySave` or `_buildCost` alone does nothing if `_skirmishOverrides` defines a skirmish value; update the matching entry in `_skirmishOverrides._floatOverrides` / `_resourceCostsOverrides` and clear cached totals.
+- **Standard infantry use `DamageModelTag.Infantry` (2), not `LightInfantry` (1).** Set efficiency on both indices and clear `_cachedCombinedDamageEfficiency = null`.
+- **Cloning a hero leaves hero abilities behind.** Dropping `HeroData` does not remove hero-only abilities (such as `abi_nec_general_hero_reinforcement_lord`). Strip them at runtime via `BattleView.AbilitySystemActor.GetAbilityActor(...)` + `Battle.AbilitySystem.RemoveAbility(...)` once the actor syncs (1 frame after spawn).
+- **Do not trust `FillEntityAbilitiesInto` struct fields under IL2CPP.** Its `ValueTuple` marshals `AbilityId` and `AbilityType` as corrupted integers, causing `RemoveAbility` to silently return `false`.
+- **Bind custom wargear right before `UpgradeSystem.InitializeUpgradeSlots`.** Startup hooks run before player `BattleSlotId`s exist; prefixing `InitializeUpgradeSlots` works for both purchasable and pre-installed (`PreInstalledUpgradeIdentifier`) upgrades.
+- **Balance testing needs zero restarts.** Mutating `UnitData` / `WeaponData` applies to the next spawned unit immediately, and stepping `LocalCommandHandler.Update(1f / 16f, true)` runs arena fights at 10–15× speed.
 
 ---
 
 ## 1. Unit stats & the `_skirmishOverrides` trap
 
-Unit stats are split across two simulation objects on a `UnitData` asset:
+When adding a cloned unit or rebalancing an existing one, stats live across three objects:
 
-| Stat | Where it lives | Notes |
+| Stat | Where it lives | Fields |
 |---|---|---|
-| Armor, Invulnerability Save, Ranged Combat Range | `unit.SimulationData` (`UnitSimulationData`) | `_armor`, `_invulnerabilitySave`, `_rangedCombatRange` |
+| Armor, Invulnerability Save, Ranged Range | `unit.SimulationData` (`UnitSimulationData`) | `_armor`, `_invulnerabilitySave`, `_rangedCombatRange` |
 | Max Health, Movement Speed | `unit.Vehicles[0].Vehicle.SimulationData` | `_maxHealth`, `MotionSpeed` |
 | Recruitment Cost & Time | `UnitBuildOptionSimulationData` on the producer building (`bdg_*_production*`) | `_buildCost`, `_buildTime`, `_cachedCombinedBuildCost` |
 
-### Why edits to base fields can silently fail in skirmish
-In skirmish mode, getters such as `UnitSimulationData.InvulnerabilitySave` and `UnitBuildOptionSimulationData.BuildCost` consult `_skirmishOverrides` first:
+### Updating skirmish overrides
+In skirmish mode, getters such as `UnitSimulationData.InvulnerabilitySave` and `UnitBuildOptionSimulationData.BuildCost` read `_skirmishOverrides` before falling back to the base field:
 
-- **Invulnerability save:** Zero both the base field and any matching skirmish float override:
+- **Float overrides (e.g. removing an inherited invulnerability save):**
   ```csharp
   sim._invulnerabilitySave = 0f;
   var floats = sim._skirmishOverrides?._floatOverrides;
@@ -37,24 +37,25 @@ In skirmish mode, getters such as `UnitSimulationData.InvulnerabilitySave` and `
               floats[key] = 0f;
   }
   ```
-- **Recruitment cost:** Replace `_buildCost`, update `_skirmishOverrides._resourceCostsOverrides["OVERRIDE_KEY_ResourceCost"]` if present, and clear `_cachedCombinedBuildCost = null` so the UI and resource broker recompute the new price.
+- **Resource cost overrides (changing recruitment cost on a producer building):** Replace `opt._buildCost`, update `opt._skirmishOverrides._resourceCostsOverrides["OVERRIDE_KEY_ResourceCost"]` when present, and set `opt._cachedCombinedBuildCost = null` so both the UI and resource broker recompute the price.
 
 ---
 
-## 2. Weapon DPS, AP, `DamageModelTag` & 360° moving fire
+## 2. Weapons, `DamageModelTag` & 360° moving fire
 
-Weapon stats live on `WeaponData` components inside `vehicle.UnitySystemData` (`w.WeaponSharedData` and `w.WeaponSharedData.SimulationData`, plus per-mount arcs on `w.SimulationData`):
+Weapons are `WeaponData` components inside `vehicle.UnitySystemData` (`w.WeaponSharedData`, `w.WeaponSharedData.SimulationData`, and per-mount arc limits on `w.SimulationData`):
 
-- **Damage is DPM (damage per minute):** `3000f` = 50 base DPS, `6000f` = 100 base DPS. Write both `shared.Damage` and `wsim._damage` (and likewise `shared.ArmorPenetration` / `wsim._armorPenetration`).
-- **Exact `DamageModel.DamageModelTag` enum (indices `0..9`):**
+- **Damage is DPM (damage per minute):** Write both `shared.Damage` and `wsim._damage` (likewise `shared.ArmorPenetration` / `wsim._armorPenetration` and `MaxRange` / `CombatRangeOverride`).
+- **`DamageModel.DamageModelTag` enum (indices `0..9`):**
   ```text
   0=None, 1=LightInfantry, 2=Infantry, 3=HeavyInfantry,
   4=LightVehicle, 5=Vehicle, 6=HeavyVehicle,
   7=Monster, 8=Hero, 9=Structure
   ```
-- **Infantry vs LightInfantry pitfall:** Most light infantry squads (e.g. Skitarii Vanguards, Intercessors) carry **`2=Infantry`** rather than `1=LightInfantry`. If you lower base DPS and set a `×2.0` bonus only on `LightInfantry`, those squads take half the intended damage. Set both `LightInfantry` and `Infantry`, then set `wsim._cachedCombinedDamageEfficiency = null`.
-- **Cavalry / Bikes vs Heavy Infantry:** Units like Ork Squighog Riders (`Type_Bike`, `Type_Cavalry`, Armor 2) are not tagged `HeavyInfantry`. Using a lower base DPS (e.g. 50) with `×2.0` vs `LightInfantry`/`Infantry`, `×1.0` vs `HeavyInfantry`/default (cavalry), and `×0.5` vs `Vehicle`/`Structure` cleanly separates anti-infantry weapons from anti-cavalry/anti-heavy roles.
-- **360° fire on the move:**
+- **Common tagging pitfalls:**
+  - Regular infantry squads (e.g. Skitarii Vanguards, Intercessors) use **`2=Infantry`**, not `1=LightInfantry`. Apply anti-infantry multipliers to both `1` and `2`, and always clear `wsim._cachedCombinedDamageEfficiency = null`.
+  - Fast cavalry/bike squads (e.g. Ork Squighog Riders, tagged `Type_Bike` / `Type_Cavalry`) are not `HeavyInfantry`. To make a unit strong against infantry but weak against cavalry and heavy infantry, lower base DPM and use a `> 1.0` multiplier on `LightInfantry` + `Infantry` while leaving the default at `1.0`.
+- **Enabling 360° firing on the move:**
   ```csharp
   wsim.EnablingState |= CombatState.Standing | CombatState.Moving;
   wsim.MovingDamageReduction = false;
@@ -69,45 +70,41 @@ Weapon stats live on `WeaponData` components inside `vehicle.UnitySystemData` (`
 
 ---
 
-## 3. Stripping inherited hero abilities
+## 3. Removing inherited abilities on cloned units
 
-When a non-hero unit is cloned from a hero template (such as Necron Skorpekh Lord `unit_nec_skorpekhlduniq_default`), dropping `HeroData` alone does **not** remove hero abilities such as `abi_nec_general_hero_reinforcement_lord` (which auto-casts in combat to heal ~8% max HP every 5 seconds).
+When cloning a hero unit into a standard recruit, dropping `HeroData` does not remove hero-specific abilities (for example, `abi_nec_general_hero_reinforcement_lord`, which heals in combat every few seconds).
 
-### The IL2CPP `ValueTuple` pitfall
-`Battle.AbilitySystem.FillEntityAbilitiesInto(entityId, list)` returns `Il2CppSystem.ValueTuple<string, AbilityId, AbilityType, AbstractAbilityState>`. The ability identifier string (`Item1`) reads cleanly, but the struct fields (`AbilityId`, `AbilityType`) can marshal as corrupted integers under IL2CPP, causing `Battle.AbilitySystem.RemoveAbility(type, id)` to silently return `false`.
+### Why `FillEntityAbilitiesInto` fails for removal
+`Battle.AbilitySystem.FillEntityAbilitiesInto(entityId, list)` returns `Il2CppSystem.ValueTuple<string, AbilityId, AbilityType, AbstractAbilityState>`. While `Item1` (the identifier string) reads correctly, the struct fields (`AbilityId`, `AbilityType`) marshal as corrupted integers under IL2CPP, so `Battle.AbilitySystem.RemoveAbility(type, id)` silently returns `false`.
 
 ### Working runtime strip pattern
-1. Queue the newly spawned `entityId` (for example from a postfix on `UpgradeSystem.InitializeUpgradeSlots`).
-2. On subsequent `Update()` frames (typically succeeds 1 frame after spawn once `BattleView` syncs the entity's actors):
+1. Queue newly spawned `entityId`s (e.g. from a postfix on `UpgradeSystem.InitializeUpgradeSlots`).
+2. Poll in `Update()` until `BattleView.AbilitySystemActor` has synced the entity's actors (usually 1 frame after spawn):
    ```csharp
-   AbstractSimulationData<AbstractAbilitySimulationData>.TryGetEntry(
-       "abi_nec_general_hero_reinforcement_lord", out var simData);
+   AbstractSimulationData<AbstractAbilitySimulationData>.TryGetEntry(abilityId, out var simData);
    var abType = simData != null ? simData.Type : AbilityType.Aid;
 
    var bv = ServiceLocator.GetService<KingArt.GameLib.Game>()?.BattleView;
-   var actor = bv?.AbilitySystemActor?.GetAbilityActor(entityId, abType, "abi_nec_general_hero_reinforcement_lord");
+   var actor = bv?.AbilitySystemActor?.GetAbilityActor(entityId, abType, abilityId);
    if (actor != null)
-   {
-       bool removed = Battle.AbilitySystem.RemoveAbility(abType, actor.AbilityId);
-       // true -> ability is removed from simulation and command card
-   }
+       Battle.AbilitySystem.RemoveAbility(abType, actor.AbilityId);
    ```
-This works in both skirmishes and custom arena tests without modifying the shared donor hero ability.
+This removes the ability from both the simulation and the command card without altering the donor hero's shared ability data.
 
 ---
 
-## 4. Custom wargear upgrades (purchasable or pre-installed)
+## 4. Adding purchasable or pre-installed wargear upgrades
 
-1. **Clone a working donor upgrade:** Clone an existing purchasable faction `UpgradeData` + `UpgradeSimulationData` (e.g. a Destroyer wargear upgrade) so slot eligibility, cost arrays, and UI hooks are valid, then swap its effects (such as `ConcealedRangeBuffComponentData` / `InvisibleRangeBuffComponentData`) and resource cost.
-2. **Bind per-slot right before `UpgradeSystem.InitializeUpgradeSlots`:** Startup hooks execute before player `BattleSlotId`s exist, leaving `TryGetAvailableUpgradeOptions` empty (`0` options). Prefixing `UpgradeSystem.InitializeUpgradeSlots` and registering the upgrade option for `battleSlotId` when `!__instance.TryGetUpgradeOption(battleSlotId, upgradeId, out _)` ensures it is always available on spawn.
-3. **Pre-installed (baked-in) wargear:** To make the upgrade active from spawn without a manual purchase, set both:
+1. **Clone a real purchasable faction upgrade:** Cloning an existing `UpgradeData` + `UpgradeSimulationData` gives valid slot eligibility, cost structures, and UI metadata; then replace its effects and cost.
+2. **Bind per-slot right before `UpgradeSystem.InitializeUpgradeSlots`:** Registering an upgrade during plugin load runs before player `BattleSlotId`s exist, leaving `TryGetAvailableUpgradeOptions` empty at spawn. Prefix `UpgradeSystem.InitializeUpgradeSlots` and register the upgrade option for `battleSlotId` whenever `!__instance.TryGetUpgradeOption(battleSlotId, upgradeId, out _)`.
+3. **Pre-installed (baked-in) wargear:** To grant the upgrade automatically at spawn, set both:
    - `UpgradeSlotData.PreInstalledUpgradeData = uiUpgrade`
    - `UpgradeSlotSimulationData.PreInstalledUpgradeIdentifier = upgradeId`
 
 ---
 
-## 5. Fast zero-restart balance testing
+## 5. Fast zero-restart balance iteration
 
-- **Live retuning:** Mutating `UnitData` / `WeaponSharedData` / `WeaponSharedSimulationData` (and clearing `_cachedCombinedDamageEfficiency = null`) applies immediately to the next spawned unit — no game restart needed between stat iterations.
-- **Stop enemy squads from retreating:** Disable the opponent's AI controller (`Battle.AiSystem.LateDisableAi(slot)` and `Battle.AiSystem.DisableUpdate(slot)`) and periodically refresh `Battle.OrderSystem.AddAttackTargetOrder(...)` so squads fight to completion instead of running out of range.
-- **Run duels at 10–15× speed:** Call `LocalCommandHandler.Update(1f / 16f, true)` N times per frame during combat (see [automated-matches.md](automated-matches.md)) and measure elapsed fight time from `(Battle.Instance.CurrentTick - startTick) / 16f` so logs stay identical to 1× real time.
+- **Live retuning:** Updating `UnitData` / `WeaponSharedData` / `WeaponSharedSimulationData` (and clearing cached efficiency/cost fields) takes effect immediately on the next spawned unit — no game restart needed.
+- **Prevent AI retreat in duel tests:** Call `Battle.AiSystem.LateDisableAi(slot)` and `Battle.AiSystem.DisableUpdate(slot)` on the opposing slot, and periodically refresh `Battle.OrderSystem.AddAttackTargetOrder(...)` so squads fight to completion.
+- **10–15× arena speed:** Step `LocalCommandHandler.Update(1f / 16f, true)` multiple times per frame during a duel (see [automated-matches.md](automated-matches.md)) and compute elapsed time from `(Battle.Instance.CurrentTick - startTick) / 16f`.
