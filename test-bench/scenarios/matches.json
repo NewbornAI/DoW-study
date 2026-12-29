@@ -1,0 +1,11 @@
+{
+  "about": "Ordinary skirmishes between two of the game's AIs, each with both starting places.",
+  "map": "Iceland_FrozenTombs_mp_2p_01",
+  "seconds": 1800,
+  "log": 30,
+  "seeds": [1, 2],
+  "runs": [
+    {"id": "ork-necron", "slots": [{"faction": "Ork", "ai": "Hard"}, {"faction": "Necron", "ai": "Hard"}]},
+    {"id": "necron-ork", "slots": [{"faction": "Necron", "ai": "Hard"}, {"faction": "Ork", "ai": "Hard"}]}
+  ]
+}

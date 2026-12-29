@@ -232,7 +232,7 @@ A restart takes about two minutes, but almost everything here can be changed dur
 
 Prefer a unit with only ranged weapons. Units that can also fight in close combat walk up to the target, and the numbers jump.
 
-For many fights in a row, you can run the simulation faster than real time: see [Test bench](test-bench.md).
+The [test bench](../test-bench) does steps 1, 3, 4 and 5 for you: it places the units, gives the orders and logs their health, many times faster than real time.
 
 ## 8. When a change does nothing
 

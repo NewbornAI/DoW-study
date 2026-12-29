@@ -36,8 +36,14 @@ Every note opens with a short summary, so you can stop there or read on for the 
 | [Animation, rigging and custom skeletons](notes/animation.md) | How units are animated, adding poses on top, swapping clips, rigging your own model, and testing it quickly |
 | [Modifying unit stats, weapons, abilities and upgrades](notes/unit-modding.md) | Where the numbers are, why some changes do nothing, damage multipliers, removing abilities, adding upgrades, and testing without restarts |
 | [Multiplayer, lobbies and modding safety](notes/multiplayer-and-lobbies.md) | Lockstep checksums, lobby slot wiring, HQ elimination (SP vs MP), and post-match profile safety |
-| [Test bench](notes/test-bench.md) | Running AI matches without a window at 11 to 17 times real speed, for testing mods |
+| [Test bench](notes/test-bench.md) | Running AI matches and your own scripted fights without a window, many times faster than real time. Comes with [the tool](test-bench) |
 | [Game settings](notes/game-settings.md) | Shipped values for combat rules, controls, performance and income |
+
+## The test bench
+
+[`test-bench/`](test-bench) is a tool for trying things out in the real game. You describe a fight in a small file: which units, where, and what they should do. The bench plays it without a window in a second or so and writes down what happened. It also plays whole matches between AIs, and can keep the game open while you tune a mod.
+
+It is for offline tests only, works with one build of the game, and has only been used on Linux. Its [README](test-bench/README.md) explains the setup and the caveats.
 
 ## Mod designs
 
@@ -65,7 +71,7 @@ Plans for mods based on the notes, kept in [`mod-designs/`](mod-designs). Feel f
 - `+0x3C` is the position of a field inside an object.
 - `dump.cs` is the class listing you can generate from your own copy of the game, as described below.
 
-## Tools
+## Tools for reading the game's code
 
 The scripts read your own installed copy of the game. Their output stays on your machine, in folders that git ignores. **Please don't commit or share it:** it is derived from the game. Read the [legal section](#legal) before you use them.
 

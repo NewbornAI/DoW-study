@@ -1,0 +1,23 @@
+{
+  "about": "Shooters step back whenever their melee chasers get close, against the same shooters standing still. Same places, same seed.",
+  "map": "HiveCity_HighStratum_mp_2p_01",
+  "origin": [2, 34],
+  "seconds": 60,
+  "units": [
+    {"name": "marines", "unit": "unit_spm_intercessor_boltrifle_default", "slot": 1, "at": [0, 8], "count": 2, "spacing": 8},
+    {"name": "boyz", "unit": "unit_ork_choppaboy_choppa_default", "slot": 2, "at": [0, -18], "count": 3}
+  ],
+  "runs": [
+    {"id": "stand", "orders": [
+      {"at": 0, "who": "boyz", "do": "attack", "target": "marines", "every": 3}
+    ]},
+    {"id": "step-back", "orders": [
+      {"at": 0, "who": "boyz", "do": "attack", "target": "marines", "every": 3},
+      {"at": 3, "who": "marines", "do": "move", "to": [0, 16]},
+      {"at": 5, "who": "marines", "do": "attack", "target": "boyz"},
+      {"at": 8, "who": "marines", "do": "move", "to": [0, 24]},
+      {"at": 10, "who": "marines", "do": "attack", "target": "boyz"},
+      {"at": 0, "when": "marines1", "below": 0.3, "who": "marines1", "do": "retreat"}
+    ]}
+  ]
+}

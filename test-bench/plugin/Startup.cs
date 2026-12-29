@@ -1,0 +1,71 @@
+// Getting the game ready with nobody at the keyboard: background running, silence, minimum graphics (in memory only:
+// ISettingsService.Apply would write the settings file), and Space on the "press any key" screen.
+using System;
+using KingArt.Application;
+using KingArt.GameCore;
+using KingArt.GameSettings.Public;
+using KingArt.Settings;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace TestBench;
+
+internal static class Startup
+{
+    private static readonly string[] Quality = { "quality_preset", "texture_quality", "model_quality", "model_preview_quality", "environment_quality",
+        "light_quality", "shadow_quality", "vfx_quality", "dynamic_objects_quality", "postprocessing_quality" };
+    private static bool _low;
+
+    public static void AllowBackground()
+    {
+        UnityEngine.Application.runInBackground = true;
+        try { InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; }
+        catch (Exception e) { Plugin.L.LogWarning("Background input: " + e.Message); }
+    }
+
+    public static void LowGraphics()
+    {
+        _low = true;
+        var ss = ServiceLocator.GetService<ISettingsService>();
+        foreach (var k in Quality)
+            try { var s = ss.GetSetting(k); if (s != null) s.Value = "low"; } catch (Exception e) { Plugin.L.LogWarning($"{k}: {e.Message}"); }
+        var g = ServiceLocator.GetService<GraphicSettingsManager>();
+        foreach (var a in new Action[] { () => g.ApplyTextureQualitySetting(), () => g.ApplyLightQualitySettings(), () => g.ApplyShadowQualitySettings(),
+                     () => g.ApplyEnvironmentQualitySettings(), () => g.ApplyPostProcessingQualitySettings() })
+            try { a(); } catch (Exception e) { Plugin.L.LogWarning("Graphics: " + e.Message); }
+    }
+
+    /// <summary>Every frame: the game sets its own values again on some events.</summary>
+    public static void Keep()
+    {
+        if (AudioListener.volume != 0f) AudioListener.volume = 0f;
+        if (!_low) return;
+        if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
+        if (UnityEngine.Application.targetFrameRate != -1) UnityEngine.Application.targetFrameRate = -1;
+        if (QualitySettings.globalTextureMipmapLimit != 3) QualitySettings.globalTextureMipmapLimit = 3;
+    }
+
+    /// <summary>With a window: the camera to where the scenario is. The picture's z is the simulation's -y.</summary>
+    public static void LookAt(float x, float y)
+    {
+        try { UnityEngine.Object.FindObjectOfType<KingArt.Cameras.RTS.RTSCamera>()?.FocusOnPosition(new Vector3(x, 0, -y), true); }
+        catch (Exception e) { Plugin.L.LogWarning("Camera: " + e.Message); }
+    }
+
+    public static unsafe void Space(bool down)
+    {
+        var kb = Keyboard.current;
+        if (kb == null) return;
+        var buffer = StateEvent.From(kb, out var ptr, Allocator.Temp);
+        try
+        {
+            var state = (byte*)ptr.m_EventPtr + 24; // InputEvent (20 bytes) + FourCC stateFormat
+            var k = (int)Key.Space;
+            if (down) state[k / 8] |= (byte)(1 << (k % 8)); else state[k / 8] &= (byte)~(1 << (k % 8));
+            InputSystem.QueueEvent(ptr);
+        }
+        finally { buffer.Dispose(); }
+    }
+}

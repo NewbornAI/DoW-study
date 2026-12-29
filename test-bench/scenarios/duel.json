@@ -1,0 +1,16 @@
+{
+  "about": "Two squads, 16 m apart, each told to attack the other. Played with three seeds.",
+  "map": "HiveCity_HighStratum_mp_2p_01",
+  "origin": [2, 34],
+  "id": "duel",
+  "seeds": [1, 2, 3],
+  "seconds": 90,
+  "units": [
+    {"name": "immortals", "unit": "unit_nec_immortal_gaussblaster_default", "slot": 1, "at": [0, 8]},
+    {"name": "meganobz", "unit": "unit_ork_meganob_kustomshoota_default", "slot": 2, "at": [0, -8]}
+  ],
+  "orders": [
+    {"at": 0, "who": "immortals", "do": "attack", "target": "meganobz", "every": 2},
+    {"at": 0, "who": "meganobz", "do": "attack", "target": "immortals", "every": 2}
+  ]
+}
