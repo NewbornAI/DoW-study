@@ -32,7 +32,7 @@ Every note opens with a short summary, so you can stop there or read on for the 
 | [Skirmish AI](notes/ai.md) | How it plans, what each difficulty changes, how each faction plays, and its weak spots |
 | [Movement and retreat](notes/pathfinding.md) | Pathfinding, steering, formations, and why squads retreat through enemies |
 | [Engine and performance](notes/performance.md) | Threads, what slows down big battles, performance settings, and launch flags |
-| [Rendering, materials and custom models](notes/rendering.md) | Hiding, fading, recolouring and replacing models, and the shader pitfalls to avoid |
+| [Rendering, materials and custom models](notes/rendering.md) | Hiding, fading, recolouring and replacing models, triangle budgets, and the shader pitfalls to avoid |
 | [Animation, rigging and custom skeletons](notes/animation.md) | How units are animated, adding poses on top, swapping clips, rigging your own model, and testing it quickly |
 | [Modifying unit stats, weapons, abilities and upgrades](notes/unit-modding.md) | Where the numbers are, why some changes do nothing, damage multipliers, removing abilities, adding upgrades, and testing without restarts |
 | [Multiplayer, lobbies and modding safety](notes/multiplayer-and-lobbies.md) | Lockstep checksums, lobby slot wiring, HQ elimination (SP vs MP), and post-match profile safety |

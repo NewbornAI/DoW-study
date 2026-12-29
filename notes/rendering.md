@@ -165,6 +165,25 @@ This is what we learned from the Hexmark Destroyer, a custom unit built on the S
 
 The Hexmark uses a single skinned mesh with its own skeleton, an `HDRP/Lit` material, a colour texture and an emissive texture. It draws correctly in-game this way.
 
+### How detailed to make the model
+
+This is advice from narfman, author of [dow4-notes](https://github.com/narfman0/dow4-notes). The numbers are rules of thumb, not limits read from the game.
+
+Two budgets matter: how many triangles the GPU draws per frame, and how much video memory the textures take. The more copies of a model are on screen, the fewer triangles each should have:
+
+| Model | Triangles at full detail |
+|---|---|
+| Anything | Under 100k |
+| Commander | About 50–75k |
+| Units that appear in large numbers | Under 20k |
+| Swarms, such as Tyranid Hormagaunts | About 10k |
+
+- **Make simpler versions for when the model is small on screen.** These are its levels of detail (LODs), chosen by camera distance or by how much of the screen the model fills. 3 to 6 per model is usual, with more for commanders.
+- **Halve the triangles at each level.** A "cutscene quality" model might have 100k at LOD0, 50k at LOD1, 25k at LOD2, and so on.
+- **Avoid tiny triangles** (a finer point). Ones that shrink to almost nothing on screen are very expensive to draw for what they show.
+
+The basic recipe above adds a single mesh, so it has no simpler versions unless you make them and switch between them yourself. For how the game limits and switches its own LODs, see the `LOD0CapEnabled` and `CullingRangeModifier` rows in [Engine and performance](performance.md).
+
 ### Problems to plan for
 
 ModKit's code handles all of these:
@@ -262,6 +281,7 @@ With `-nographics`, the game still tries to register meshes and paint units, and
 - **The game's code**, for build `27447005`: the classes, methods and addresses named above.
 - **Hexmark Destroyer**, a custom unit by another modder that we tuned and animated, for custom skinned models and torso turning.
 - **DoW4 ModKit 0.5.0** (MIT licence), for its source code and the in-game problems its authors recorded there.
+- **narfman** ([dow4-notes](https://github.com/narfman0/dow4-notes)), for the triangle budgets and LOD advice.
 - **General Unity and HDRP knowledge**, for the parts that aren't specific to this game.
 
 ## Verification Log
@@ -278,5 +298,6 @@ With `-nographics`, the game still tries to register meshes and paint units, and
 - **Corrected by that test**: this note used to recommend alpha clipping for holes, and to apply the see-through code to any unit's material.
 - **Inferred, not proven**: that missing shader variants are the reason for the failures. The material settings were right each time and only the picture was wrong.
 - **Reported by ModKit, not reproduced by us**: the missing `HDRP/Unlit` (we found it loaded), the decal crash, the repeated mesh failures, and the ghost material left on buildings.
+- **Advice from narfman, not measured by us**: the triangle budgets, the number of LODs and the halving rule. We haven't counted the triangles in the game's own models.
 - **From general Unity knowledge, not checked in this game**: batching with property blocks, double-sided materials, and the `_MaskMap` channels. The emissive map warning too: removing the map didn't make the Hexmark glow all over.
 - **Not tested**: other factions' shaders and buildings, overrides surviving on reused models, and any of this in multiplayer.
