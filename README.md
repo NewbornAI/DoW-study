@@ -36,7 +36,7 @@ Every note opens with a short summary, so you can stop there or read on for the 
 | [Animation, rigging and custom skeletons](notes/animation.md) | How units are animated, adding poses on top, swapping clips, rigging your own model, and testing it quickly |
 | [Modifying unit stats, weapons, abilities and upgrades](notes/unit-modding.md) | Where the numbers are, why some changes do nothing, damage multipliers, removing abilities, adding upgrades, and testing without restarts |
 | [Multiplayer, lobbies and modding safety](notes/multiplayer-and-lobbies.md) | Lockstep checksums, lobby slot wiring, HQ elimination (SP vs MP), and post-match profile safety |
-| [Test bench](notes/test-bench.md) | Running AI matches and your own scripted fights without a window, many times faster than real time. Comes with [the tool](test-bench) |
+| [How the test bench works](notes/test-bench.md) | Running the game without graphics, scripting fights, saving memory and start time. For using it, see [the tool](test-bench) |
 | [Game settings](notes/game-settings.md) | Shipped values for combat rules, controls, performance and income |
 
 ## The test bench
