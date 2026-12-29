@@ -83,7 +83,8 @@ Local multi-slot simulations that mimic multiplayer behavior must therefore acco
 
 **Practical rule for mods:**
 - Suppressing `OnUpdate` suppresses the Victory/Defeat screen and normal lobby return.
-- Suppressing only `UpdateStatistics` and `UpdateAchievements` (and optionally `SubmitGameResult` for custom/offline matches) keeps player profiles and achievements clean while leaving the post-match screen and navigation working normally.
+- Suppressing only `UpdateStatistics` and `UpdateAchievements` keeps player profiles and achievements clean while leaving the post-match screen and navigation working normally.
+- For automated tests, block `SubmitGameResult` too, as a precaution. It returns a `Task`, so return a completed one instead of `null`. In an offline skirmish ended by surrender, the game went to write statistics and achievements but did not call it.
 
 ---
 
@@ -99,4 +100,5 @@ Local multi-slot simulations that mimic multiplayer behavior must therefore acco
 ## Verification Log
 - **Addresses and signatures checked against `symbols.tsv` and `dump.cs`** (build `27447005`): `Battle` (`ExecuteTick`, `ComputeTick`, `ComputeChecksum`, `ChecksumSystems`, `_isMultiplayerGame` `+0x2DD`, `_battleParticipantSystem` `+0x50`), `KingArt.BattleLib.BattleView$$NextTick` (`0x1830D9A80`), `AISystem$$Serialize`, `SessionStateVerification` (`Record`, `GetTickStatus`, `TryGetChecksum`), `MessageFactory$$TryParseChecksumPayload`, `Client$$Request`, `GameSession$$Request`, `SelectCommandExecutor$$Execute`, `RemovePlayerFromBattleAction$$Execute`, `MultiplayerSystem$$HasSurrendered`, `GameSetupService`, `GameSetupConfig$$AssignAutoSlotsRandomly`, `MultiplayerGameSetupUtil$$SetupBattleSlots`, `LobbyClient$$AddAi`, `ServiceGame$$SetupClientAsync`, `BattleParticipantSystem` slot/team methods, `SkirmishScriptingOutcome$$EvaluateStructures`, and `GameResultService` methods plus `GameResultClient$$SubmitGameresult`.
 - **Map defaults (`Iceland_RuinedForest_mp_4p_01` vs `Iceland_FrozenTombs_mp_4p_01`) and SP/MP `EvaluateStructures` behavior** were observed directly during custom multi-slot skirmish testing on build `27447005`; `dump.cs` alone confirms the `AllHQsRequireDestruction` (`+0x50`) field and `HasHumanOperator` / `_isMultiplayerGame` flags.
+- **Blocking the writes** was tried in one offline skirmish ended by surrender: one call each to `UpdateStatistics` and `UpdateAchievements` was blocked, none to `SubmitGameResult` was seen, and the end sequence and result screen still appeared.
 - **Not yet tested in a live multi-PC match**: peer-to-peer behavior above reflects code analysis and local multi-slot runs only.

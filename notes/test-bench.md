@@ -23,7 +23,7 @@ Everything here is for offline skirmishes on build `27447005`.
 
 If you build your own, do this before anything else. `GameResultService$$OnUpdate` (`0x180775160`) notices the end of a match and writes the results.
 
-- Skip `OnUpdate` with a Harmony prefix. The victory screen then never appears, so the plugin has to detect the end of the match itself (section 3).
+- Skip `OnUpdate` with a Harmony prefix. The victory screen then never appears, so the plugin has to detect the end of the match itself (section 3). To test what happens on that screen, leave `OnUpdate` alone and block only the writes below.
 - As a second line of defense, also block `UpdateStatistics` (`0x180775C70`) and `UpdateAchievements` (`0x180777880`), and log an error if either is ever reached.
 - The bench also stops reports to the game's telemetry: `TelemetrySenderService$$SendEvent` (`0x180690C80`).
 - Refuse to start a match until the first patch has been seen working.
@@ -46,6 +46,16 @@ Start the game with `-batchmode -nographics`. Without a graphics device, several
 | Compute shaders | `ComputeShader$$FindKernel` (`0x185551000`) | Return `0` instead of throwing |
 
 One crash is inside Unity itself: the native custom render texture update in `UnityPlayer.dll` also has to return immediately. Patch it in memory only, and check the bytes at that place first, because its position changes with every engine version.
+
+### Interface mods
+
+The interface still runs without graphics: the command card, selection, menus, text and clicks all work, so most of an interface mod can be tested this way. Three things differ:
+
+- **There is no keyboard and no mouse.** `Keyboard.current` and `Mouse.current` are `null`, so a mod that reads keys seems to do nothing. Add both with `InputSystem.AddDevice`. The bench doesn't do this yet.
+- **Move the new mouse to the middle of the screen at once.** It starts at 0,0, a corner, and the game scrolls the camera there as if a player pushed the pointer against the edge.
+- **The screen size can't be chosen.** It was 1434 x 754 on a 1920 x 1080 desktop, and `Screen.SetResolution`, the `-screen-width` and `-screen-height` options, the saved window size and resizing the window all changed nothing. Calculate positions from `Screen.width` and `Screen.height`.
+
+Screenshots are useless in this mode, and layout at a given resolution needs graphics.
 
 ## 3. Start, Speed Up and End a Match
 
@@ -118,6 +128,8 @@ Without a window, much of the game's work is wasted, so the bench leaves it out.
 
 Closing the game normally takes another 10 to 19 seconds. Once the results are saved, the bench ends the process instead.
 
+**Long sessions.** A game that plays match after match keeps growing: in one long run of AI matches it passed 11 GB after an hour. Restart it between matches once it gets too big for your PC.
+
 **Speed.** The game also times many parts of every tick for a developer overlay (`Analytics.PerformanceTracker`). Turning that off looked promising, but whole matches were not measurably faster.
 
 ## 6. Results You Can Trust
@@ -136,6 +148,7 @@ Tested on build `27447005`, on one PC with Linux and Proton.
 - **Repeatable.** Six scenarios and a three-minute match were played in separate starts of the game. All were identical in all 51 checksum systems at every line of the log. So were runs with and without the savings from section 5.
 - **Tried in the game:** every order in section 4, walls, buildings, upgrades, grenades, a side led by the AI, the live mode, and mistakes in a file. A mistake only stops its own job.
 - **One match was played to its end:** an 11-minute win in 62 seconds, plus loading.
+- **Interface without graphics:** the 104 in-game tests of a hotkey mod, about 50 matches in two games. 102 passed at least once; the other two need a 1920 x 1080 screen. One timing test failed once in three runs.
 - **Not tested:** Windows, and a visible window (graphics were tested with `-batchmode` alone).
 - **Measured while developing it:** the savings and step times in section 5, and the crashes from patching `LocalCommandHandler$$Update`, passing a `null` lighting argument and writing to the warning's timer. The savings were also compared over 8 ten-minute matches with all four factions, identical in 51 systems.
 

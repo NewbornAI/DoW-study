@@ -196,6 +196,7 @@ If they differ, it says from which second and in which system. Use this after ch
 - **Orders skip some of the checks a click goes through.** An order is refused when an ability isn't ready or the target can't be captured. Range, cost and line of sight are left to the game.
 - **Only maps with two players.**
 - **One game at a time.** The launcher refuses to start a second one.
+- **Mods that read the keyboard or mouse do nothing without graphics**, because the game then has neither. [How to add them](../notes/test-bench.md#interface-mods).
 - **A visible window is untested.** `live` and `--window` have run with graphics, but only without showing the window.
 
 ## By hand
