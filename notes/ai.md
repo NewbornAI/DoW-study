@@ -1,6 +1,6 @@
 # Dawn of War IV — Skirmish AI
 
-*How the AI plans, what each difficulty changes, how each faction plays, and where it is weak. Section 7 lists other shipped game settings.*
+*How the AI plans, what each difficulty changes, how each faction plays, and where it is weak.*
 
 ## TL;DR
 
@@ -11,7 +11,7 @@
 - **It spreads its fire** across targets nobody is attacking yet, instead of finishing weak squads.
 - **Faction logic is uneven**: AdMech, Necrons and Space Marines have dedicated agents. Orks have none, not even for Waaagh!.
 
-Ideas for improving it are in the [AI mod design](../mod-designs/ai.md). For multiplayer lockstep, lobbies, and post-match hooks see [Multiplayer, lobbies and modding safety](multiplayer-and-lobbies.md).
+Ideas for improving it are in the [AI mod design](../mod-designs/ai.md). For multiplayer lockstep, lobbies, and post-match hooks see [Multiplayer, lobbies and modding safety](multiplayer-and-lobbies.md). General settings such as the tick rate are in [Game settings](game-settings.md).
 
 ---
 
@@ -276,106 +276,12 @@ From `GameSituationSetupDefault`, in the same bundle as 2.4:
 
 ---
 
-## 7. Other Shipped Settings
-
-General game settings, not specific to the AI. The other notes refer to these values. Sections 7.1 to 7.3 are `GameConfiguration` (`game_settings.xml`, `id="main_game_settings"`).
-
-### 7.1 Simulation, Economy & Combat Rules
-| Setting | Value | Notes |
-|---|---|---|
-| `TickRate` | `16` | Simulation ticks/sec |
-| `AIUpdateTickCount` | `4` | AI update interval in ticks |
-| `AsyncTickProcessing` | `True` | |
-| `RecordReplay` | `True` | |
-| `MinimumIncomingDamageRatio` | `0.1` | 10% damage floor |
-| `DamageReductionPerArmor` | `0.08` | Additive relative DR per unpenetrated armor |
-| `MaxArmor` | `10` | |
-| `ArmorOfContemptPerKill` | `200` | |
-| `InvulnerabilitySaveVisualCooldown` | `5.0` | |
-| `MeleeSpecialistMeleeDamageTakenMultiplier` | `0.7` | |
-| `ShootIntoMeleeFightMultiplier` | `0.7` | |
-| `InfantryStandingAttackConeAngle` | `360` | |
-| `InfantryMovingDamageModifier` | `0.7` | |
-| `InfantryMovingVisualAccuracyModifier` | `0.7` | |
-| `StealthUnitsVisualHitAccuracyModifier` | `0.7` | |
-| `AttachmentDamageSplitBiasThresholdFactor` | `1.2` | Hero vs attached unit HP ratio threshold |
-| `BiasedAttachmentDamageSplit` | `0.9` | Replaces normal `0.666` split |
-| `UnitDeathCostRefundPercentage` | `0.5` | |
-| `ConstructionSiteRemovedRefundPercentage` | `0.5` | |
-| `MinMemberHealthFractionAfterReinforce` | `0.001` | |
-| `EnableReinforceEverywhere` | `True` | |
-| `EnableThreatAwareRetreat` | `true` | |
-| `RetreatReactionForceThreshold` | `15.0` | |
-| `UnitDelayScale` | `1.0` | |
-| `EnableAutoAbilities` | `True` | |
-| `EnableChaseInFow` | `False` | |
-| `EnableNoosphereVisionSystem` | `True` | `UnitBaseRadiusWeight=0.8`, `HeatPointRadius=18.0`, `HeatDelayMaxDistance=50.0` |
-| `SpawnLordRatingMultiplier` | `1.0` | Easy `0.7`, Medium `1.0`, Hard `1.3`, VeryHard `1.5` |
-| `GameDifficultyHardEnemyVeterancy` | `3` | |
-| `GameDifficultyInsaneEnemyVeterancy` | `7` | |
-
-### 7.2 Controls, Selection & Engagement Ranges
-| Setting | Value |
-|---|---|
-| `SelectionDragThresholdPixelsAt1080p` | `80` |
-| `SelectionDragMinHoldSeconds` | `0.1` |
-| `PickingThreshold` | `2.3` |
-| `SelectionCircleAdditionalGlobalIncrease` | `-0.4` |
-| `QuickSaveInputDelay` / `QuickLoadInputDelay` | `2` / `10` |
-| `UnitDefensiveMeleeEngagementRange` / `DisengagementRange` | `20` / `30` |
-| `UnitDefensiveMeleeEngagementRange_MeleeOnly` / `DisengagementRange` | `50` / `60` |
-| `UnitDefensiveRangedEngagementRange` / `DisengagementRange` | `20` / `30` |
-| `UnitDefensiveUnprovokedEngagementRange` | `16` |
-| `UnitAttackMoveEngagementRange` / `AidRange` | `30` / `60` |
-
-### 7.3 Performance, LOD, VFX, Corpses & Threading Flags
-| Setting | Value |
-|---|---|
-| `CullingEnabled` | `True` |
-| `FrustumCullingRangeMin` | `15` |
-| `CullOverheadUI` | `true` |
-| `UseTimeSlicingForUI` | `False` |
-| `UseTimeslicingForModelInstanceVfx` | `false` |
-| `UseLODForModelInstanceVfx` | `false` |
-| `EnableCorpses` / `EnableCorpsePartEntities` | `True` / `False` |
-| `EnableSimpleDestructibles` / `EnableTargetableDestructibles` | `True` / `True` |
-| `AnimatedECSObjects` / `SpawnECSEffects` / `SpawnECSLights` | `True` / `True` / `True` |
-| `LoadECSBackgroundSubScenes` | `True` |
-| `LOD0CapEnabled` / `LOD0UnitCount` / `LOD0CacheSize` / `LOD0ForceOn` | `True` / `3` / `16` / `False` |
-| `LOD0SequentialProcessing` / `LOD0LimitBakePerFrame` | `False` / `0` |
-| `CullingRangeLOD0` (`Tiny..Huge`) | `20, 25, 32, 35, 40` |
-| `CullingRangeLOD3` (`Tiny..Huge`) | `40, 50, 60, 70, 80` |
-| `CullingRangeLOD4` (`Tiny..Huge`) | `110, 120, 130, 140, 150` |
-| `CullingRangeLOD5` (`Tiny..Huge`) | `230, 260, 310, 360, 400` |
-| `CullingRangeModifier` (`Low/Med/High/Ultra`) | `0.8 / 1.0 / 1.25 / 1.5` |
-| `DecaVFXInstanceLimit` | `[0, 128, 1024, 4096, 16384]` |
-| `DynamicDecalVFXDisabled` / `StaticDecalVFXDisabled` | `False` / `False` |
-| `DisableExplosionVFX` / `VFXDisabled` / `ProjectilesDisabled` | `False` / `False` / `False` |
-| `LimitAnimationBudget` | (not overridden in XML; `0` / default) |
-| `CheckUnitLimit` / `Warning` / `Error` | `True` / `150` / `200` |
-| `MaxWorkUnitsPerCoDiFloodSearch` | `2560000` |
-| `SimulationThreadDelayMs` / `VisualizationThreadDelayMs` | `0` / `0` |
-| `MultiplayerPlaybackSpeedSlowdownThreshold` / `RecoverThreshold` | `0.2` / `0.9` |
-| `UnloadUnusedAssets` | `True` |
-| `UnityQualityLevelOverride` | `Medium` |
-
-### 7.4 Resources and Income
-From `ResourceConfiguration` (`config_dat/`, `id="main_resource_settings"`). How they are applied is in [Map and economy](map-and-economy.md).
-
-- **Defaults**: `Requisition = 400` (`RequisitionBaseIncome = 5.167/s`), `Power = 10` (`PowerBaseIncome = 0.25/s`), `Waaagh = 10`, `Dominion = 20` (`DominionBaseIncome = 100`, `DominionMinIncome = 0.41`, `DominionMaxIncomeValue = 1.0`), `PopulationLimit = 200` (MP: 2–4 slots = `200`, 6 slots = `180`).
-- **Requisition Marginal Tax Brackets** (excludes base income): `0–5/s: 0%`, `5–8.333/s: 10%`, `8.333–13.333/s: 33%`, `13.333+/s: 66%`.
-- **Power Marginal Tax Brackets** (excludes base income): `0–1.5/s: 0%`, `1.5–1.75/s: 10%`, `1.75–2.0/s: 30%`, `2.0+/s: 50%`.
-- **Ork Waaagh Letter Thresholds**: `W: 0–5`, `A: 5–10`, `A: 10–18`, `A: 18–28`, `G: 28–40`, `H: 40–55`, `!: 55–70`.
-- **Command Point Rewards**: `+0.06` CP per `1000` recurring damage (`Nec`/`Adm`), plus per-action grants (e.g., `Reinforcing`: SPM `0.018`, AdMech `0.012`, Necron `0.0006`; `KillingEnemyUnit`: SPM `0.03`, Necron/AdMech `0.042`).
-
----
-
 ## Verification Log
 - **Formulas corrected**: both retreat tasks use threat-adjusted time-to-death, `Health / ((threat + 1) * IncomingDamage)`, not `IncomingDamage / Health`. `PredictOutcome` divides by `fighterStrengthAccu + backupStrengthAccu`, not `fighterStrength + targetStrength`. The purchase cooldown is `10 * plannerCount` ticks, not 10.
 - **Claim corrected**: `ResurrectionAgent` skips the utility competition but still waits for `_nextPurchaseCooldown`.
 - **Followed into called methods**: `Battle$$ComputeTick` (`0x1830C0BC0`), `PredictOutcomeInCombat` (`0x1835B12B0`), the attack chain down to `TryGetRedistributedAttackTarget` (`0x1834DCC90`), `GetUnitRating` (`0x183644EC0`), and the Necron and Space Marine building scorers (`0x183657AD0`, `0x183657B70`).
 - **Checked against shipped settings**: difficulty flags, income bonuses, player buffs and auto-ability delays (section 2).
-- **Shipped values**: `GameConfiguration` values were checked against `dump.cs` offsets, all 28 `diff_*` objects were read, and the tax brackets match `BattleSlotResourceTaxHandler$$CalculateTaxes` (`0x183683560`).
+- **Shipped values**: all 28 `diff_*` objects were read.
 - **Tried to disprove**: `AttackUtilityCache` and `AttackTargetDistribution` contain no armor or weapon-counter fields, `CollectCompositionOptions` and `ChooseCompositionRandomly` (`0x1836744C0`) contain no enemy-counter logic, and none of the 49 consideration systems feed the skirmish planner.
 - **Faction IDs**: `SpaceMarine = 1`, `Ork = 2`, `Necron = 3`, `AdeptusMechanicus = 4`.
 - **Added checks (build `27447005`)**: verified class fields and VAs in `symbols.tsv` / `dump.cs` for `FastSafePathMap$$Setup` (`0x18355B480`: static `BaseCost`, `Neighbours`, `_threatRevision`, `_conRevision`), `AttackTargetAction` (`_allowChaseIntoFogOfWar` `+0x30`, `.ctor` `0x1831BD220`, `Execute` `0x1831BDB50`), `ReserveUnitAgent$$CheatRelayPurchase` (`0x18366B780`), `ActiveBaseAttackSituation$$UpdateEnemyBases` (`0x18363DE90`), and `ResourceUpgradeAgent$$GetOptionUtilityValue` (`0x18366C730`). The `halvingTime == 0` phase values for Necrons/Orks and the two-HQ skip behavior were observed in code analysis and skirmish testing.

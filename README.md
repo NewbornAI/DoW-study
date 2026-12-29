@@ -29,7 +29,7 @@ Every note opens with a short summary, so you can stop there or read on for the 
 
 | Note | What it covers |
 |---|---|
-| [Skirmish AI](notes/ai.md) | How it plans, what each difficulty changes, how each faction plays, its weak spots, and a list of shipped game settings |
+| [Skirmish AI](notes/ai.md) | How it plans, what each difficulty changes, how each faction plays, and its weak spots |
 | [Movement and retreat](notes/pathfinding.md) | Pathfinding, steering, formations, and why squads retreat through enemies |
 | [Engine and performance](notes/performance.md) | Threads, what slows down big battles, performance settings, and launch flags |
 | [Rendering, materials and custom models](notes/rendering.md) | Hiding, fading, recolouring and replacing models, and the shader pitfalls to avoid |
@@ -37,6 +37,7 @@ Every note opens with a short summary, so you can stop there or read on for the 
 | [Modifying unit stats, weapons, abilities and upgrades](notes/unit-modding.md) | Where the numbers are, why some changes do nothing, damage multipliers, removing abilities, adding upgrades, and testing without restarts |
 | [Multiplayer, lobbies and modding safety](notes/multiplayer-and-lobbies.md) | Lockstep checksums, lobby slot wiring, HQ elimination (SP vs MP), and post-match profile safety |
 | [Test bench](notes/test-bench.md) | Running AI matches without a window at 11 to 17 times real speed, for testing mods |
+| [Game settings](notes/game-settings.md) | Shipped values for combat rules, controls, performance and income |
 
 ## Mod designs
 

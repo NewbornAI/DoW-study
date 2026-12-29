@@ -1,6 +1,6 @@
 # Dawn of War IV — Faction-Specific Mechanics
 
-*Decompiled from `GameAssembly.dll` (`KingArt.BattleLib.Public.dll`, `Assembly-CSharp.dll`, `KingArt.GameConfig.Public.dll`) and cross-checked against shipped `game_settings.xml` (see [shipped settings](ai.md#7-other-shipped-settings)).*
+*Decompiled from `GameAssembly.dll` (`KingArt.BattleLib.Public.dll`, `Assembly-CSharp.dll`, `KingArt.GameConfig.Public.dll`) and cross-checked against shipped `game_settings.xml` (see [game settings](game-settings.md)).*
 
 ## TL;DR
 - **Space Marines**: **Armour of Contempt** is an absorb shield (`DoDamageToArmour`) charged on kills (`MaybeGainAttackerArmourOfContempt` @ `0x183246D70`, base **`200`** per kill × `ArmorOfContemptMultiplierPerKill`), split **50/50** with attached leaders while overflowing excess capacity between squad and leader (`AddArmourOfContempt` @ `0x183245130`). Command Points (`type 6`) are generated via `SpmCommandPointDamageThresholdModel` (`SpaceMarineResourceBroker$$Plan` @ `0x1834B8F80`).
@@ -110,6 +110,6 @@
 ## Verification Log (5-Loop Audit)
 - **Loop 1 (VA, offset & PE constant audit)**: **Caught & fixed an offset mislabeling bug** in `CombatSystem$$MaybeGainAttackerArmourOfContempt` (`0x183246D70`): `+0x2C` is `DamageModel.ArmorOfContemptMultiplierPerKill` (not `ArmorOfContemptMultiplierPerModelKill`, which is `+0x28`). Extracted exact PE float constants from `GameAssembly.dll`: `_UNK_1881a839c = 0.5` (50/50 AoC leader split), `_UNK_1881a8d4c = 4.0` (`4×4` Scarabified Realm raster cell size), and `_DAT_1881a91b0 = 60.0` (per-minute conversion in Dominion & Strategic Positions).
 - **Loop 2 (2nd-order callees)**: Decompiled `CombatSystem$$AddArmourOfContemptSingle` (`0x183245660`), `CacheArmorOfContemptStats$$Execute` (`0x1832835B0`), and `DominionIncomeCurve$$EvaluateCoverage` (`0x1834B2100`).
-- **Loop 3 (Shipped data cross-check)**: Cross-checked `ArmorOfContemptPerKill = 200`, `EnableNoosphereVisionSystem = True` (`HeatPointRadius = 18.0`, `HeatDelayMaxDistance = 50.0`), and `buff_skirmish` (`CommandPointsGrantMultiplier +0.60`) against `game_settings.xml` and [shipped settings](ai.md#7-other-shipped-settings).
+- **Loop 3 (Shipped data cross-check)**: Cross-checked `ArmorOfContemptPerKill = 200`, `EnableNoosphereVisionSystem = True` (`HeatPointRadius = 18.0`, `HeatDelayMaxDistance = 50.0`), and `buff_skirmish` (`CommandPointsGrantMultiplier +0.60`) against `game_settings.xml` and [game settings](game-settings.md).
 - **Loop 4 (Adversarial falsification & missing mechanics)**: Realized the initial pass had missed Necron Reanimation/Resurrection — located `KingArt.BattleLib.Production.RestorationProductionSystem` and decompiled `OnUnitRemoved` (`0x183233710`) and `TriggerOverrestorationReduction` (`0x183233D60`), uncovering the hidden **Overrestoration** timer-acceleration mechanic when Necron squads die with full restoration slots.
 - **Loop 5 (Polish)**: Updated all formulas and VAs.
