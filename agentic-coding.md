@@ -43,16 +43,16 @@ To choose from the first collection: `npx skills@latest add mattpocock/skills`
 |---|---|---|
 | Claude Code | Set `DISABLE_TELEMETRY=1` and `DISABLE_ERROR_REPORTING=1` ([docs](https://code.claude.com/docs/en/data-usage)) | [Claude privacy settings](https://claude.ai/settings/data-privacy-controls) |
 | Codex | In `~/.codex/config.toml`, set `enabled = false` under `[analytics]` ([docs](https://developers.openai.com/codex/config-advanced)) | ChatGPT: Settings > Data controls > "Improve the model for everyone" ([docs](https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt)) |
-| Devin | No switch found in its security page | Settings > General > Data controls & privacy > "Allow training", paid plans only ([docs](https://docs.devin.ai/admin/security)) |
 
 Checked on 2027-01-02. Settings move, so check the docs.
 
-## Other places to work
+## Where to run it
 
-- [Devin Desktop](https://devin.ai/desktop): a code editor with its own agent.
-- [VSCodium](https://vscodium.com): VS Code with Microsoft's telemetry disabled. Add the official [Claude Code](https://open-vsx.org/extension/Anthropic/claude-code) or [Codex](https://open-vsx.org/extension/openai/chatgpt) extension.
+- **In a terminal**: the command-line versions of Claude Code and Codex need no editor or desktop app.
+- **In [VS Code](https://code.visualstudio.com)**, with the official Claude Code or Codex extension. Set `telemetry.telemetryLevel` to `off` to stop the editor's own telemetry.
+- **In [VSCodium](https://vscodium.com)**, the same editor with Microsoft's telemetry disabled, and the official [Claude Code](https://open-vsx.org/extension/Anthropic/claude-code) or [Codex](https://open-vsx.org/extension/openai/chatgpt) extension. Wait for a release newer than 1.143.17232: that one has a [known security hole](https://github.com/VSCodium/vscodium/issues/3129) (checked on 2027-01-02).
 
-Changing editor doesn't change what an extension sends: the settings above still apply.
+None of these changes what the agent itself sends: the settings above still apply.
 
 ## GitHub
 
