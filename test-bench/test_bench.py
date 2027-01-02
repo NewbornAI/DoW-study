@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Checks the launcher without the game: ./test_bench.py"""
-import json, tempfile
+import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
+os.environ['DOW4_BENCH_HOME'] = (HOME := tempfile.TemporaryDirectory()).name       # never the real copy
+for v in ('STEAM_DIR', 'DOW4_DIR', 'DOW4_PROTON', 'DOW4_RUNTIME'): os.environ.pop(v, None)
 import bench
 
 UNIT = {'name': 'a', 'unit': 'unit_ork_x', 'slot': 1, 'at': [0, 10]}
@@ -34,4 +36,34 @@ with tempfile.TemporaryDirectory() as d:
     def two(x, y): p.write_text(json.dumps(x) + '\n'); q.write_text(json.dumps(y) + '\n'); return bench.difference(p, q)
     assert two(s, s) is None and 'of B' in two(s, {**s, 'sums': {'A': 1, 'B': 3}}) and 'other systems' in two(s, {**s, 'sums': {'A': 1}})
     p.write_text(''); assert 'never began' in bench.difference(p, q)
+
+# Steam in one place, the game on a second disk, another Proton with its own runtime
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d).resolve(); steam, disk = d / 'home/.steam/root', d / 'disk 2'; common = disk / 'steamapps/common'
+    def put(p, text=''): p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+    put(steam / 'steamapps/libraryfolders.vdf', f'"0" {{ "path" "{steam}" }} "1" {{ "path"\t\t"{disk}" }}')
+    put(disk / 'steamapps/appmanifest_2272360.acf', '"installdir" "Dow"'); put(common / 'Dow/DawnOfWar4/DawnOfWar4.exe')
+    put(disk / 'steamapps/appmanifest_77.acf', '"installdir" "Runtime"'); put(common / 'Runtime/_v2-entry-point')
+    put(steam / 'compatibilitytools.d/GE-Proton1/proton'); put(steam / 'compatibilitytools.d/GE-Proton1/toolmanifest.vdf', '"require_tool_appid" "77"')
+    was, os.environ['HOME'] = os.environ['HOME'], str(d / 'home'); m = bench.find()
+    assert (m['steam'], m['game'], m['runtime']) == (str(steam), str(common / 'Dow/DawnOfWar4'), str(common / 'Runtime/_v2-entry-point')) and 'GE-Proton1' in m['proton'], m
+    put(common / 'Proton - Experimental/proton')
+    assert bench.find(m)['proton'] == m['proton'] and 'Experimental' in bench.find()['proton']                  # a choice in machine.json stays
+    assert bench.find({**m, 'game': '/gone', 'reserveGb': 3, 'needGb': {'lean': 6}})['game'] == m['game'] and bench.find({'reserveGb': 3})['reserveGb'] == 3
+    os.environ['HOME'] = was
+
+# the watcher: leaves a "game" alone while there is room, closes it when there is not, and says so
+bench.CONFIG.mkdir(parents=True)
+fake = lambda: subprocess.Popen([sys.executable, '-c', 'import time; x = b"1" * 300_000_000; time.sleep(60)'], env={**os.environ, 'WINEPREFIX': f'{bench.PREFIX}/pfx/'})
+watcher = lambda floor: subprocess.Popen([sys.executable, bench.__file__, 'watch', str(floor)])
+g = fake(); w = watcher(0); time.sleep(3.5)
+assert g.poll() is None and .25 < bench.seen()['peakGb'] < .5 and 'low' not in bench.seen(), bench.seen()
+bench.trouble(); g.kill(); g.wait(); assert w.wait(10) == 0
+g = fake(); w = watcher(10**6); assert g.wait(10) == -9; w.wait(10)
+try: bench.trouble()
+except bench.Mistake as e: assert 'froze' in str(e)
+else: raise AssertionError('no word about memory')
+with tempfile.TemporaryDirectory() as d:       # with a result in hand, it asks for a fresh game instead of giving up
+    (bench.CONFIG / 'log').mkdir(); (bench.CONFIG / 'log/a.jsonl').write_text(''); (bench.CONFIG / 'results.jsonl').write_text('{"id": "a"}\n')
+    assert bench.collect([{'id': 'a'}, {'id': 'b'}], Path(d), lambda: False, False) == ([{'id': 'a'}], False)
 print('all well')

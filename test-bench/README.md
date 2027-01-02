@@ -19,7 +19,7 @@ How it works inside, and what we learned building it: [the Test Bench note](../n
 - **Linux only so far.** The launcher starts the game through Proton. The plugin itself doesn't depend on Linux, but nobody has tried it on Windows ([by hand](#by-hand)).
 - **Read the game's [EULA](https://store.steampowered.com/eula/2272360_eula_0)** and the [legal section](../README.md#legal) first.
 
-You need Steam running, the game with the [BepInEx Pack](https://www.nexusmods.com/warhammer40000dawnofwariv/mods/2) (started once, so that `BepInEx/interop` exists), the .NET 8 SDK, Python 3.10 or newer, and 7 GB of free memory.
+You need Steam running, the game with the [BepInEx Pack](https://www.nexusmods.com/warhammer40000dawnofwariv/mods/2) (started once, so that `BepInEx/interop` exists), the .NET 8 SDK, Python 3.10 or newer, and about 8 GB of free memory (12 GB with graphics). `setup` measures what a game takes on your PC.
 
 ## First run
 
@@ -27,7 +27,21 @@ You need Steam running, the game with the [BepInEx Pack](https://www.nexusmods.c
 ./bench.py setup
 ```
 
-This builds the plugin and makes the private copy in `~/.cache/dow4-test-bench`. The big files are links, so it takes about 1 GB. Run it again after every game update.
+This takes a minute or two and gets the bench ready for your PC:
+
+1. It finds Steam, the game (also in a library on another disk), Proton, its runtime and the .NET SDK.
+2. It builds the plugin and makes the private copy in `~/.cache/dow4-test-bench`. The big files are links, so it takes about 1 GB.
+3. It plays one short fight and measures how much memory the game takes.
+
+If something is missing, it says what. Run it again after every game update. To measure a game with graphics too, add `--graphics`: this opens the game.
+
+What it found is in `~/.cache/dow4-test-bench/machine.json`. If it chose wrong, change it there, and `setup` keeps your choice:
+
+| Field | Meaning |
+|---|---|
+| `steam`, `game`, `proton`, `runtime`, `dotnet` | Where things are. `game` is the folder with `DawnOfWar4.exe` |
+| `needGb` | Memory for one game: `lean` (the normal run), `full` (`--full`) and `graphics`. Measured again by `setup`, except `full` |
+| `reserveGb` | Memory that stays free for everything else |
 
 ```bash
 ./bench.py run scenarios/duel.json
@@ -197,6 +211,9 @@ If they differ, it says from which second and in which system. Use this after ch
 - **Only maps with two players.**
 - **One game at a time.** The launcher refuses to start a second one.
 - **Mods that read the keyboard or mouse do nothing without graphics**, because the game then has neither. [How to add them](../notes/test-bench.md#interface-mods).
+- **Memory.** Linux often freezes when memory runs out, instead of closing something. So a game only starts when there is enough for it and for `reserveGb`. If less than half of `reserveGb` is left while it plays, the bench closes it. If that game had finished at least one job, a fresh one plays the rest; otherwise the bench stops and says so. On our PC a game took 4.9 GB in a normal run and 8.9 GB with graphics, and it grows from match to match.
+- **Keep private copies of the game out of folders you open in a code editor.** Wine puts a link to your whole disk in them (`dosdevices/z:`). An extension that searches through links, such as Python for VS Code, then never finishes and fills the memory. The default place is fine. If you moved it with `DOW4_BENCH_HOME`, add `"files.exclude": {"**/dosdevices": true}` to the editor's settings.
+- **Steam from Flatpak or Snap is untested.**
 - **A visible window is untested.** `live` and `--window` have run with graphics, but only without showing the window.
 
 ## By hand

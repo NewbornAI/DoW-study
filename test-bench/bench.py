@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test bench for Dawn of War IV: AI matches and hand-made scenarios, without a window and faster than real time, or live in an open game.
 
-  bench.py setup                    build the plugin and make a private copy of the game (again after every update of the game)
+  bench.py setup [--graphics]       get ready for this computer: find Steam and the game, build the plugin, make a private copy of the game, measure
+                                    how much memory a game takes (again after every update of the game; --graphics: measure that too, opens a window)
   bench.py run FILE [--mod PATH]    play the jobs in FILE, results in runs/
   bench.py live FILE [--mod PATH]   the same in a window that stays open; then "send" plays more in it (--headless: no window, just no waiting for the start)
   bench.py send FILE                play FILE in the open game
@@ -16,17 +17,13 @@ import argparse, copy, datetime, fcntl, json, math, os, re, shutil, signal, subp
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-STEAM = Path(os.environ.get('STEAM_DIR', Path.home() / '.local/share/Steam'))
-APP, APPS = '2272360', STEAM / 'steamapps'
-PROGRAM = Path(os.environ.get('DOW4_DIR', APPS / 'common/DawnOfWar4/DawnOfWar4')).resolve()   # the folder with DawnOfWar4.exe
-ROOT = PROGRAM.parent                                                                         # and the one around it, with the game's data
-PROTON = Path(os.environ.get('DOW4_PROTON', APPS / 'common/Proton - Experimental/proton'))
-RUNTIME = Path(os.environ.get('DOW4_RUNTIME', APPS / 'common/SteamLinuxRuntime_4/_v2-entry-point'))
-HOME = Path(os.environ.get('DOW4_BENCH_HOME', Path.home() / '.cache/dow4-test-bench'))        # the private copy: about 1 GB
+HOME = Path(os.environ.get('DOW4_BENCH_HOME', Path.home() / '.cache/dow4-test-bench')).resolve()   # the private copy: about 1 GB
+MACHINE = HOME / 'machine.json'                                                                     # what setup found out about this computer
 GAME, PREFIX = HOME / 'game/DawnOfWar4', HOME / 'compat'
 CONFIG, PLUGINS = GAME / 'BepInEx/config/TestBench', GAME / 'BepInEx/plugins'
 DLL, RUNS = HERE / 'plugin/bin/Release/net6.0/TestBench.dll', HERE / 'runs'
-NEED_GB, SILENT = 7, 240        # free memory for a game; seconds without a sign of life before it is given up
+APP, BUILD = '2272360', '27447005'
+SILENT = 240                    # seconds without a sign of life before a game is given up
 
 FACTIONS = {'spm': 'SpaceMarine', 'ork': 'Ork', 'nec': 'Necron', 'adm': 'AdeptusMechanicus'}
 ORDERS = {'move', 'attack-move', 'attack', 'stop', 'retreat', 'capture', 'ability'}
@@ -36,6 +33,58 @@ ORDER = {'at', 'every', 'when', 'below', 'who', 'do', 'target', 'to', 'ability',
 
 
 class Mistake(Exception): pass
+
+
+# ---------- this computer ----------
+
+def vdf(path, key):
+    """All values of a key in one of Steam's text files."""
+    return re.findall(rf'"{key}"\s+"([^"]*)"', path.read_text(errors='replace')) if path.is_file() else []
+
+
+def tool(libraries, app):
+    """The folder of something Steam installed, by its number."""
+    for l in libraries:
+        for d in vdf(l / f'appmanifest_{app}.acf', 'installdir'):
+            if (l / 'common' / d).is_dir(): return l / 'common' / d
+
+
+def find(old=None):
+    """Where things are here. A variable of the environment comes first, then what machine.json says and still exists, then a search."""
+    old, home = old or {}, Path.home()
+    def known(name, var):
+        if os.environ.get(var): return Path(os.environ[var]).expanduser().resolve()
+        return Path(old[name]) if old.get(name) and Path(old[name]).exists() else None
+    steam = known('steam', 'STEAM_DIR') or next((p.resolve() for p in (home / d for d in ('.local/share/Steam', '.steam/root', '.steam/steam', '.steam/debian-installation')) if (p / 'steamapps').is_dir()), home / '.local/share/Steam')
+    libraries = list(dict.fromkeys([steam / 'steamapps', *(Path(p) / 'steamapps' for p in vdf(steam / 'steamapps/libraryfolders.vdf', 'path'))]))
+    game = known('game', 'DOW4_DIR') or (tool(libraries, APP) or steam / 'steamapps/common/DawnOfWar4') / 'DawnOfWar4'
+    proton = known('proton', 'DOW4_PROTON')
+    if not proton:
+        have = [p for d in (*(l / 'common' for l in libraries), steam / 'compatibilitytools.d') for p in d.glob('*Proton*/proton')]
+        proton = max(have, key=lambda p: ('Experimental' in p.parent.name, p.stat().st_mtime), default=steam / 'steamapps/common/Proton - Experimental/proton')
+    runtime = known('runtime', 'DOW4_RUNTIME')
+    if not runtime:                                      # each Proton names the runtime it needs
+        need = vdf(proton.parent / 'toolmanifest.vdf', 'require_tool_appid')
+        runtime = (need and tool(libraries, need[0]) or steam / 'steamapps/common/SteamLinuxRuntime_4') / '_v2-entry-point'
+    dotnet = known('dotnet', 'DOTNET') or next((Path(p) for p in (shutil.which('dotnet'), home / '.dotnet/dotnet', '/usr/share/dotnet/dotnet', '/usr/lib/dotnet/dotnet') if p and Path(p).exists()), Path('dotnet'))
+    total = memory('MemTotal')
+    return {'steam': str(steam), 'game': str(game), 'proton': str(proton), 'runtime': str(runtime), 'dotnet': str(dotnet),
+            'reserveGb': old.get('reserveGb', round(min(4, max(2, total * .08)), 1)),                    # left to everything else
+            'needGb': {'lean': 7, 'full': 9, 'graphics': 9, **old.get('needGb', {})}}                   # one game; setup measures it
+
+
+def memory(what='MemAvailable'):
+    return int(re.search(rf'{what}:\s+(\d+)', Path('/proc/meminfo').read_text())[1]) / 2**20
+
+
+def use(machine):
+    global THIS, STEAM, PROGRAM, ROOT, APPS, PROTON, RUNTIME
+    THIS, STEAM, PROGRAM = machine, Path(machine['steam']), Path(machine['game'])      # PROGRAM: the folder with DawnOfWar4.exe
+    ROOT, PROTON, RUNTIME = PROGRAM.parent, Path(machine['proton']), Path(machine['runtime'])   # ROOT: the one around it, with the game's data
+    APPS = ROOT.parent.parent if ROOT.parent.name == 'common' else STEAM / 'steamapps'    # the library with the game also has its Wine prefix
+
+
+use(find(json.loads(MACHINE.read_text()) if MACHINE.exists() else None))
 
 
 # ---------- what a file says ----------
@@ -126,15 +175,50 @@ def scenario(j, bad, known):
 # ---------- the copy of the game ----------
 
 def build():
-    dotnet = shutil.which('dotnet') or str(Path.home() / '.dotnet/dotnet')
-    b = subprocess.run([dotnet, 'build', '-c', 'Release', str(HERE / 'plugin/TestBench.csproj'), '-v', 'q', '-nologo', f'-p:GameDir={PROGRAM}'], capture_output=True, text=True)
-    if b.returncode: raise Mistake('the plugin does not build:\n' + '\n'.join(sorted({l for l in b.stdout.splitlines() if 'error' in l})[:20]))
+    try: b = subprocess.run([THIS['dotnet'], 'build', '-c', 'Release', str(HERE / 'plugin/TestBench.csproj'), '-v', 'q', '-nologo', f'-p:GameDir={PROGRAM}'], capture_output=True, text=True)
+    except FileNotFoundError: raise Mistake('no .NET SDK found: install version 8, or set DOTNET to the dotnet program')
+    if b.returncode: raise Mistake('the plugin does not build:\n' + '\n'.join(sorted({l for l in b.stdout.splitlines() if 'error' in l})[:20]) or b.stderr[:2000])
 
 
-def setup():
-    if not (PROGRAM / 'BepInEx/interop').is_dir(): raise Mistake(f'{PROGRAM} has no BepInEx/interop: install BepInEx and start the game once')
-    if pids(): raise Mistake('the copy is running: bench.py stop')
-    build()
+def setup(graphics=False):
+    """Finds out what this computer has, makes the copy, and plays one short fight to measure it."""
+    held = lock()
+    try:
+        if pids(): raise Mistake('the copy is running: bench.py stop')
+        use(find(THIS))
+        for k in ('steam', 'game', 'proton', 'runtime', 'dotnet'): print(f'{k:8} {THIS[k]}')
+        if not (PROGRAM / 'DawnOfWar4.exe').exists(): raise Mistake(f'the game is not in {PROGRAM}: set DOW4_DIR to the folder with DawnOfWar4.exe')
+        for p, var in ((PROTON, 'DOW4_PROTON'), (RUNTIME, 'DOW4_RUNTIME')):
+            if not p.exists(): raise Mistake(f'{p} is not there: install it in Steam (Library, Tools), or set {var}')
+        if not (PROGRAM / 'BepInEx/interop').is_dir(): raise Mistake(f'{PROGRAM} has no BepInEx/interop: install BepInEx and start the game once')
+        if not (APPS / 'compatdata' / APP).is_dir(): raise Mistake(f'{APPS}/compatdata/{APP} is not there: start the game once through Steam')
+        now = vdf(APPS / f'appmanifest_{APP}.acf', 'buildid')
+        if now and now[0] != BUILD: print(f'careful: the game is build {now[0]}, this bench was made for {BUILD} and may refuse to start')
+        build(); copy_game()
+        save()
+    finally: held.close()
+    print(f'copy     {HOME}')
+    for mode in ('lean', 'graphics') if graphics else ('lean',): measure(mode)
+    save(); need = THIS['needGb']
+    print(f"memory   {memory('MemTotal'):.0f} GB in all; a game takes {need['lean']:g} GB, {need['full']:g} with --full, {need['graphics']:g} with graphics; {THIS['reserveGb']:g} GB stay free for the rest")
+    if (most := memory('MemTotal') - THIS['reserveGb']) < need['graphics']: print(f'careful: with {most:.0f} GB at most for a game, this computer is too small for graphics')
+
+
+def save():
+    HOME.mkdir(parents=True, exist_ok=True); MACHINE.write_text(json.dumps(THIS, indent=1) + '\n')
+
+
+def measure(mode):
+    """Plays the duel example. What the game held at most, and a tenth more, is what a start asks for from now on."""
+    job = json.loads((HERE / 'scenarios/duel.json').read_text())
+    r = play({**job, 'seeds': [1], 'speed': 0}, label=f'setup-{mode}', window=mode == 'graphics')[0]
+    if r['end'] in ('error', 'crash'): raise Mistake(f"the test fight failed ({r['end']}): see {Path(r['log']).parent}")
+    THIS['needGb'][mode] = math.ceil(seen()['peakGb'] * 11) / 10
+    if mode == 'lean': THIS['needGb']['full'] = max(THIS['needGb']['full'], THIS['needGb']['lean'] + 2)
+    print(f"test     {mode}: played, {seen()['peakGb']:.1f} GB at most")
+
+
+def copy_game():
     # Links to the large files. Program files are hard links, for a program finds its folder from its own path; what is written to is a real copy.
     shutil.rmtree(HOME / 'game', ignore_errors=True); GAME.mkdir(parents=True)
     for p in ROOT.iterdir():
@@ -166,8 +250,8 @@ def pids():
     return r
 
 
-def kill():
-    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 10)):
+def kill(now=False):
+    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 10))[now:]:
         for p in pids():
             try: os.kill(p, sig)
             except ProcessLookupError: pass
@@ -175,13 +259,47 @@ def kill():
         while time.time() < end and pids(): time.sleep(.3)
 
 
+def holds(ids):
+    """What these processes hold, in memory and in swap, in GB. Without the files they have open: the system can drop those."""
+    kb = 0
+    for p in ids:
+        try: kb += sum(int(n) for n in re.findall(r'^(?:RssAnon|RssShmem|VmSwap):\s+(\d+)', Path(f'/proc/{p}/status').read_text(), re.M))
+        except OSError: pass
+    return kb / 2**20
+
+
+def watch(floor):
+    """Runs beside each game, as a process of its own, because "live" leaves the game open and ends. When memory runs out, Linux often doesn't close anything: the whole computer freezes.
+    So the game is closed before that, whoever took the memory. Notes the most it held in memory.json."""
+    start, ids, peak, at = time.time(), [], 0, 0
+    def note(**more): new = CONFIG / 'memory.new'; new.write_text(json.dumps({'peakGb': round(peak, 2), **more})); new.replace(CONFIG / 'memory.json')
+    while True:
+        if time.time() >= at:
+            at, before = time.time() + 2, ids; ids = pids()
+            if not ids and (before or time.time() - start > 60): return
+            if (h := holds(ids)) > peak: peak = h; note()
+        if (free := memory()) < floor:
+            peak = max(peak, holds(ids)); note(low=round(free, 1)); kill(now=True); return
+        time.sleep(.25)
+
+
+def seen():
+    p = CONFIG / 'memory.json'; return json.loads(p.read_text()) if p.exists() else {'peakGb': 0}
+
+
+def trouble():
+    """Nothing to try again: the plugin failed, or the watcher closed the game."""
+    if (CONFIG / 'fatal.txt').exists(): raise Mistake('the plugin failed:\n' + (CONFIG / 'fatal.txt').read_text()[:3000])
+    if 'low' in (m := seen()): raise Mistake(f"closed the game before the computer froze: only {m['low']} GB of memory were left, the game held {m['peakGb']:.1f} GB. Close other programs, or play fewer or shorter jobs")
+
+
 def launch(run, mods, window, folder):
     if not GAME.exists(): raise Mistake('no copy of the game yet: bench.py setup')
     if not DLL.exists(): build()
     if (GAME / 'GameAssembly.dll').stat().st_size != (PROGRAM / 'GameAssembly.dll').stat().st_size: raise Mistake('the game was updated: bench.py setup')
     if subprocess.run(['pgrep', '-x', 'steam'], capture_output=True).returncode: raise Mistake('Steam is not running')
-    free = int(re.search(r'MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text())[1]) / 2**20
-    if free < NEED_GB: raise Mistake(f'only {free:.0f} GB of memory free, the game needs {NEED_GB}')
+    free, need, rest = memory(), THIS['needGb']['graphics' if window else 'lean' if run['lean'] else 'full'], THIS['reserveGb']
+    if free < need + rest: raise Mistake(f'only {free:.1f} GB of memory free: a game takes {need:g} GB, and {rest:g} GB should stay free (to change that: {MACHINE})')
     shutil.rmtree(CONFIG, ignore_errors=True); CONFIG.mkdir(parents=True)
     shutil.rmtree(PLUGINS); PLUGINS.mkdir(); shutil.copy2(DLL, PLUGINS)
     for m in map(Path, mods or []):
@@ -191,11 +309,13 @@ def launch(run, mods, window, folder):
     (CONFIG / 'run.json').write_text(json.dumps(run))
     env = {k: v for k, v in os.environ.items() if not k.startswith(('LD_', 'PYTHON'))}
     env.update(SteamAppId=APP, SteamGameId=APP, WINEDLLOVERRIDES='winhttp=n,b', STEAM_COMPAT_APP_ID=APP, STEAM_COMPAT_PROTON='1', STEAM_COMPAT_CLIENT_INSTALL_PATH=str(STEAM),
-               STEAM_COMPAT_DATA_PATH=str(PREFIX), STEAM_COMPAT_INSTALL_PATH=str(HOME / 'game'), STEAM_COMPAT_LIBRARY_PATHS=str(APPS), STEAM_COMPAT_MOUNTS=f'{PROTON.parent}:{ROOT}:{HERE}',
+               STEAM_COMPAT_DATA_PATH=str(PREFIX), STEAM_COMPAT_INSTALL_PATH=str(HOME / 'game'), STEAM_COMPAT_LIBRARY_PATHS=str(APPS), STEAM_COMPAT_MOUNTS=f'{PROTON.parent}:{ROOT}:{HERE}:{HOME}',
                STEAM_COMPAT_TOOL_PATHS=f'{PROTON.parent}:{RUNTIME.parent}', STEAM_COMPAT_SHADER_PATH=str(APPS / 'shadercache' / APP))
     args = ([] if window else ['-batchmode', '-nographics']) + ['-logFile', f'Z:{folder}/game.txt']
-    return subprocess.Popen([RUNTIME, '--verb=waitforexitandrun', '--', PROTON, 'waitforexitandrun', GAME / 'DawnOfWar4.exe', *args], env=env, cwd=GAME,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    quiet = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    game = subprocess.Popen([RUNTIME, '--verb=waitforexitandrun', '--', PROTON, 'waitforexitandrun', GAME / 'DawnOfWar4.exe', *args], env=env, cwd=GAME, **quiet)
+    subprocess.Popen([sys.executable, Path(__file__).resolve(), 'watch', str(rest / 2)], **quiet)
+    return game
 
 
 # ---------- playing ----------
@@ -218,7 +338,8 @@ def collect(todo, folder, alive, echo):
             got.append(r); shutil.copy2(CONFIG / 'log' / f"{r['id']}.jsonl", folder)
             with (folder / 'results.jsonl').open('a') as f: f.write(json.dumps(r) + '\n')
             if echo: print(tell(r), flush=True)
-        if (CONFIG / 'fatal.txt').exists(): raise Mistake('the plugin failed:\n' + (CONFIG / 'fatal.txt').read_text()[:3000])
+        if got and len(got) < len(todo) and 'low' in seen(): return got, False       # it grew from job to job: a fresh one takes the rest
+        trouble()
         now = sum(p.stat().st_size for p in (CONFIG / 'log').glob('*')) if (CONFIG / 'log').exists() else 0, len(res), (CONFIG / 'status.txt').exists() and (CONFIG / 'status.txt').read_text()
         if now != size: sign, size = time.time(), now
         if len(got) < len(todo) and (not up or time.time() - sign > SILENT): return got, False
@@ -257,7 +378,7 @@ def play(data, label='run', mods=(), window=False, lean=True, all_systems=False,
             kill()
             tries = tries + 1 if not got else 1
             if tries == 2: done[todo[0]['id']] = {'id': todo[0]['id'], 'end': 'crash'}; todo = todo[1:]; tries = 0
-            if echo and todo: print('the game crashed or hung: starting it again', flush=True)
+            if echo and todo: print('the game had grown too big: starting a fresh one' if 'low' in seen() else 'the game crashed or hung: starting it again', flush=True)
         if not live:
             end = time.time() + 20
             while pids() and time.time() < end: time.sleep(.3)
@@ -330,7 +451,8 @@ def compare(a, b):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = p.add_subparsers(dest='do', required=True)
-    s.add_parser('setup'); s.add_parser('stop')
+    s.add_parser('setup').add_argument('--graphics', action='store_true', help='measure a game with graphics too')
+    s.add_parser('stop'); s.add_parser('watch').add_argument('floor', type=float)        # watch: started by launch(), not by hand
     for n in ('run', 'live', 'catalog'):
         q = s.add_parser(n); q.add_argument('file' if n != 'catalog' else 'word', **({} if n != 'catalog' else {'nargs': '?', 'default': ''}))
         q.add_argument('--mod', action='append', default=[], help='a plugin to test: its DLL, its folder, or its .cfg')
@@ -342,7 +464,8 @@ def main():
     q = s.add_parser('show'); q.add_argument('run', type=Path); q.add_argument('job', nargs='?')
     q = s.add_parser('compare'); q.add_argument('a', type=Path); q.add_argument('b', type=Path)
     a = p.parse_args(); read = lambda f: json.loads(Path(f).read_text())
-    if a.do == 'setup': setup(); print(f'ready: {HOME}')
+    if a.do == 'setup': setup(a.graphics); print('ready')
+    elif a.do == 'watch': watch(a.floor)
     elif a.do == 'stop':
         if CONFIG.exists(): (CONFIG / 'stop').touch(); time.sleep(1.5)
         kill()
@@ -359,7 +482,8 @@ def main():
         try:
             end = time.time() + SILENT
             while not (CONFIG / 'catalog.json').exists():
-                if time.time() > end or (CONFIG / 'fatal.txt').exists(): raise Mistake('no catalog came: see ' + str(folder / 'game.txt'))
+                trouble()
+                if time.time() > end: raise Mistake('no catalog came: see ' + str(folder / 'game.txt'))
                 time.sleep(.5)
             time.sleep(1); data = read(CONFIG / 'catalog.json')
         finally: kill(); held.close()
