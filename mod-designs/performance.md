@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [mod-designs/performance.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/mod-designs/performance.md). This copy is no longer updated.
+
 # Performance Mod (`DoW4Perf`)
 
 *A BepInEx mod that turns on unused optimizations, throttles the UI, and optionally speeds up unit avoidance.*

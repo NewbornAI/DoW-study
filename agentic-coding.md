@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [agentic-coding.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/agentic-coding.md). This copy is no longer updated.
+
 # Coding with AI agents
 
 *What works for us, with any model or tool. You can hand this page to your agent: "Read agentic-coding.md and help me set up my project."*

@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/faction-mechanics.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/faction-mechanics.md). This copy is no longer updated.
+
 # Dawn of War IV — Faction-Specific Mechanics
 
 *Decompiled from `GameAssembly.dll` (`KingArt.BattleLib.Public.dll`, `Assembly-CSharp.dll`, `KingArt.GameConfig.Public.dll`) and cross-checked against shipped `game_settings.xml` (see [game settings](game-settings.md)).*

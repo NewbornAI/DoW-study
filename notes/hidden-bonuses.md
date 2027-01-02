@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/hidden-bonuses.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/hidden-bonuses.md). This copy is no longer updated.
+
 # Dawn of War IV — Combat Math, Vision & Hidden Bonuses
 
 *Decompiled from `GameAssembly.dll` (`KingArt.BattleLib.Public.dll`, `Assembly-CSharp.dll`, `KingArt.GameConfig.Public.dll`) and cross-checked against shipped `game_settings.xml` (see [game settings](game-settings.md)).*

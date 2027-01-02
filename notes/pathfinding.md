@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/pathfinding.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/pathfinding.md). This copy is no longer updated.
+
 # Dawn of War IV — Movement, Pathfinding & Retreat
 
 *How units find paths, avoid each other, hold formation, and why they retreat through enemies.*

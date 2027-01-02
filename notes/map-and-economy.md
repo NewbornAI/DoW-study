@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/map-and-economy.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/map-and-economy.md). This copy is no longer updated.
+
 # Dawn of War IV — Map Control, Economy, Building & Veterancy
 
 > Decompiled from `KingArt.BattleLib.Public.dll` and `Assembly-CSharp.dll` (`GameAssembly.dll`), cross-checked against shipped `config_dat/` and Addressables bundles.

@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/animation.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/animation.md). This copy is no longer updated.
+
 # Dawn of War IV — Animation, Rigging & Custom Skeletons
 
 *How the game animates its units and buildings, and how to change a pose, swap a clip, or bring in your own rigged model.*

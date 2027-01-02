@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/controls.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/controls.md). This copy is no longer updated.
+
 # Dawn of War IV — Controls, Input, Selection & Command Pipeline
 
 ## TL;DR

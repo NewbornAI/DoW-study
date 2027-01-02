@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/ai.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/ai.md). This copy is no longer updated.
+
 # Dawn of War IV — Skirmish AI
 
 *How the AI plans, what each difficulty changes, how each faction plays, and where it is weak.*

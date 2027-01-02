@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/unit-modding.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/unit-modding.md). This copy is no longer updated.
+
 # Dawn of War IV — Modifying Units: Stats, Weapons, Abilities & Upgrades
 
 *How to change what a unit can do, on a stock unit or on your own copy of one, and why some changes seem to do nothing.*

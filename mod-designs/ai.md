@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [mod-designs/ai.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/mod-designs/ai.md). This copy is no longer updated.
+
 # Better Skirmish AI
 
 *Places where a mod could make the AI play better, and what to change there.*

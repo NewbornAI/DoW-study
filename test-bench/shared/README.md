@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [test-bench/shared/README.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/test-bench/shared/README.md). This copy is no longer updated.
+
 # Shared by every bench
 
 *Starts Dawn of War IV in a private copy, without graphics, with less memory, and without touching your profile. What is played there is up to the bench that uses it.*

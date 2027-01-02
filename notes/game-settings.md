@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/game-settings.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/game-settings.md). This copy is no longer updated.
+
 # Dawn of War IV: Game Settings
 
 *Selected values from the game's own configuration: combat rules, controls, performance and income.*

@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/performance.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/performance.md). This copy is no longer updated.
+
 # Dawn of War IV — Engine & Performance
 
 *How the game splits its work across threads, what slows down big battles, and which settings affect it.*

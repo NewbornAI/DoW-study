@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/multiplayer-and-lobbies.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/multiplayer-and-lobbies.md). This copy is no longer updated.
+
 # Dawn of War IV — Multiplayer, Lobbies & Modding Safety
 
 *How lockstep verification, multiplayer lobby slots, team elimination, and post-match result handling work under the hood.*

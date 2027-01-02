@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [test-bench/README.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/test-bench/README.md). This copy is no longer updated.
+
 # Test Bench for Dawn of War IV
 
 *Set up a fight, give orders, and get a log of what happened. Or let two AIs play whole matches. Without a window and faster than real time, or live while you tune a mod.*

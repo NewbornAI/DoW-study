@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/rendering.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/rendering.md). This copy is no longer updated.
+
 # Dawn of War IV — Rendering, Materials & Custom Models
 
 *How the game draws its units and buildings, and how to hide, fade, recolour or replace them in a mod.*

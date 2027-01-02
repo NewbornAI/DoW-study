@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/test-bench.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/test-bench.md). This copy is no longer updated.
+
 # Dawn of War IV: How the Test Bench Works
 
 *What is behind the [test bench](../test-bench), a tool that plays scripted fights and AI matches in the real game without a window. For anyone who wants to change it or build their own.*

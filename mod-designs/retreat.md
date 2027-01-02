@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [mod-designs/retreat.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/mod-designs/retreat.md). This copy is no longer updated.
+
 # Retreat Fix
 
 *Make retreating squads go around the enemy army instead of through it.*

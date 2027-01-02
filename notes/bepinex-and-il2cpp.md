@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is in dow-STC: [notes/game/bepinex-and-il2cpp.md](https://github.com/NewbornAI/dow-stc/blob/HEAD/notes/game/bepinex-and-il2cpp.md). This copy is no longer updated.
+
 # Dawn of War IV — BepInEx, IL2CPP & Runtime Modding Traps
 
 *How Doorstop, BepInEx 6, Cpp2IL and Il2CppInterop boot, patch and fail on Unity 6000.3.*
