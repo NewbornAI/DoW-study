@@ -1,6 +1,8 @@
 // Getting the game ready with nobody at the keyboard: background running, silence, minimum graphics (in memory only:
-// ISettingsService.Apply would write the settings file), and Space on the "press any key" screen.
+// ISettingsService.Apply would write the settings file), no logos and no warning, and Space on the "press any key" screen.
 using System;
+using Assets.Code.UI.com.kingart.dow.ui.ViewModels;
+using HarmonyLib;
 using KingArt.Application;
 using KingArt.GameCore;
 using KingArt.GameSettings.Public;
@@ -17,6 +19,19 @@ internal static class Startup
     private static readonly string[] Quality = { "quality_preset", "texture_quality", "model_quality", "model_preview_quality", "environment_quality",
         "light_quality", "shadow_quality", "vfx_quality", "dynamic_objects_quality", "postprocessing_quality" };
     private static bool _low;
+
+    private static SplashScreenViewModel _logos;
+    private static void Logos(SplashScreenViewModel __instance) => _logos = __instance;
+
+    /// <summary>In every mode, also with graphics and with --full: nothing of a match depends on these screens.</summary>
+    public static void SkipScreens()
+    {
+        Native.Change("GameAssembly.dll", 0x5b0706, "76 0b 33 d2", "90 90", "IISViewModel.OnUpdate"); // the warning about flashing lights: gone at once, not after ten seconds
+        new Harmony("dow4.testbench.startup").Patch(AccessTools.Method(typeof(SplashScreenViewModel), nameof(SplashScreenViewModel.Prepare)), postfix: new HarmonyMethod(typeof(Startup), nameof(Logos)));
+    }
+
+    /// <summary>Every frame until the menu: on from the makers' logos as soon as they are there.</summary>
+    public static void PassLogos() { if (_logos != null) { var x = _logos; _logos = null; x.GoTOIISScreen(); } }
 
     public static void AllowBackground()
     {

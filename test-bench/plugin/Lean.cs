@@ -7,7 +7,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Assets.Code.Application.ApplicationSequenceTasks;
-using Assets.Code.UI.com.kingart.dow.ui.ViewModels;
 using BepInEx;
 using Configs.Configurations;
 using HarmonyLib;
@@ -42,16 +41,12 @@ internal static class Lean
         // The interface builds its widgets in stock, over 100,000 objects in a match: none in stock (the count to build becomes 0), made when asked for.
         Native.Change(game, 0x3b9f436, "44 8b d2 4c 8b c9", "45 31 d2", "InstancePool.PreloadInstances");
         Native.Change(game, 0xbd4050, "48 89 5c 24 08 48 89 74 24 18", "c3", "NoosphereNetworkVisualOverlay.Update"); // draws only, and without effects it fails in every frame
-        Native.Change(game, 0x5b0706, "76 0b 33 d2", "90 90", "IISViewModel.OnUpdate"); // the warning about flashing lights: gone at once, not after ten seconds
         var h = new Harmony("dow4.testbench.lean");
-        h.Patch(AccessTools.Method(typeof(SplashScreenViewModel), nameof(SplashScreenViewModel.Prepare)), postfix: new HarmonyMethod(typeof(Lean), nameof(Splash)));
         h.Patch(AccessTools.Method(typeof(ShowLaunchSequenceTask), nameof(ShowLaunchSequenceTask.Run)), new HarmonyMethod(typeof(Lean), nameof(NoFlight)));
         h.Patch(AccessTools.Method(typeof(BattleSerializationUtil), nameof(BattleSerializationUtil.GetAllScenarioConfigNames)), postfix: new HarmonyMethod(typeof(Lean), nameof(OurMaps)));
         Plugin.L.LogInfo("Lean: the game's own time keeping and the stock of widgets are off.");
     }
 
-    private static SplashScreenViewModel _splash;
-    private static void Splash(SplashScreenViewModel __instance) => _splash = __instance;
     /// <summary>The flight to the planet before a first match.</summary>
     private static bool NoFlight(ref Il2CppSystem.Threading.Tasks.Task __result) { __result = Il2CppSystem.Threading.Tasks.Task.CompletedTask; return false; }
 
@@ -80,7 +75,6 @@ internal static class Lean
         if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
         if (UnityEngine.Application.targetFrameRate != -1) { Plugin.L.LogInfo($"Lean: {UnityEngine.Application.targetFrameRate} frames a second was the limit"); UnityEngine.Application.targetFrameRate = -1; }
         var t = Time.realtimeSinceStartupAsDouble;
-        if (_splash != null) { var x = _splash; _splash = null; x.GoTOIISScreen(); } // the makers' logos
         if (_state == now) return;
         Plugin.L.LogInfo($"Start: {now} at {t:0.0}s, {Time.frameCount - _frame} frames in {t - _at:0.0}s before it");
         _state = now; _frame = Time.frameCount; _at = t;

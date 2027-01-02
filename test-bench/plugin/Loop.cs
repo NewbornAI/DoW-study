@@ -64,8 +64,9 @@ public class Loop : MonoBehaviour
     {
         var state = Game.State();
         if (Plugin.Run.Lean) Lean.Start(state);
+        Startup.PassLogos();
         // "Press any key"
-        if (state == ApplicationState.IIS && (Plugin.Run.Lean || Now > 8) && Now >= _space) { _space = Now + (Plugin.Run.Lean ? 0.5 : 6); _spaceUp = Now + 0.2; Startup.Space(true); }
+        if (state == ApplicationState.IIS && Now >= _space) { _space = Now + 0.5; _spaceUp = Now + 0.2; Startup.Space(true); }
         if (_spaceUp > 0 && Now >= _spaceUp) { _spaceUp = 0; Startup.Space(false); }
         if (state != ApplicationState.MainMenu) { _menu = -1; return; }
         if (_menu < 0) _menu = Now;

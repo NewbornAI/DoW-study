@@ -107,7 +107,7 @@ These actions do what they are told without asking whether a player could. So th
 
 ## 5. Leave Out What Nobody Sees
 
-*Source: [`Lean.cs`](../test-bench/plugin/Lean.cs), [`Native.cs`](../test-bench/plugin/Native.cs)*
+*Source: [`Lean.cs`](../test-bench/plugin/Lean.cs), [`Startup.cs`](../test-bench/plugin/Startup.cs), [`Native.cs`](../test-bench/plugin/Native.cs)*
 
 Without a window, much of the game's work is wasted, so the bench leaves it out. `run --full` turns this off. In our tests, this saved about 2 GB of memory per game and about half a minute of start time. Match speed stayed the same.
 
@@ -118,6 +118,8 @@ Without a window, much of the game's work is wasted, so the bench leaves it out.
 - We left alone the switches that the simulation might read: `DisableCombatDirector`, `ProjectilesDisabled`, `EnableCoDiVehicleSteering` and `SgModelsCanAppplyForcesInCodi` (spelled like that).
 
 **Start time**
+
+The bench always skips the first two, also with graphics and with `--full`.
 
 | Step | Takes | Shortcut |
 |---|---|---|

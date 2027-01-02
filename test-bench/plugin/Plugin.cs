@@ -33,6 +33,7 @@ public class Plugin : BasePlugin
             Run = JsonSerializer.Deserialize<RunFile>(File.ReadAllText(file), Json);
             ProfileGuard.Install();
             NoGraphics.Install();
+            Startup.SkipScreens();
             if (Run.Lean) Lean.Install();
             Shop.Install();
             Startup.AllowBackground();
