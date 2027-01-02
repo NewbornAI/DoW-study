@@ -56,6 +56,10 @@ Plans for mods based on the notes, kept in [`mod-designs/`](mod-designs). Feel f
 | [Better skirmish AI](mod-designs/ai.md) | An AI that counters, focuses fire and spends faster | Ideas only |
 | [Performance mod](mod-designs/performance.md) | Smoother large battles | Design only |
 
+## Coding with AI agents
+
+[Our short guide](agentic-coding.md): how we work, useful skills, GitHub basics, and a setup your agent can walk you through.
+
 ## See also
 
 - [narfman0/dow4-notes](https://github.com/narfman0/dow4-notes) — working notes from modding Dawn of War IV (engine facts, tooling fixes, custom/8-player maps, new factions).
@@ -129,6 +133,8 @@ Then decompile methods by address or name:
 ## Contributing
 
 Corrections are very welcome, especially in-game tests that prove a note wrong. Say which game version you used. Describe findings in your own words, and don't add game files, dumps, generated interop assemblies or decompiled code.
+
+Pull requests go to the `dev` branch. New to GitHub? See [the steps](agentic-coding.md#github).
 
 ## AI disclosure
 
