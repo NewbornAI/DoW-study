@@ -9,10 +9,11 @@
 - **A unit's type for damage is its `Tag`.** Most squads and several heroes are `Infantry`. Terminators, bikes and many heroes are `HeavyInfantry`. No unit uses the `LightInfantry`, `LightVehicle` or `HeavyVehicle` types.
 - **Changes apply to units that spawn afterwards.** Units already on the field keep their old health, armor and weapon damage.
 - **You can tune without restarting.** Change the numbers in a running battle, spawn a new unit and compare.
+- **A new ability needs its own button and texts.** Without them it works, but players can't use it.
 - **Removing an ability takes the right ID.** The obvious method for listing abilities returns wrong IDs from a mod. Another one works.
 - **These changes affect the simulation.** In multiplayer, every player would need exactly the same ones.
 
-The stat, damage and ability sections were tested in the game on stock units. The [verification log](#verification-log) says what was tested and what wasn't.
+The stat, damage and ability sections were tested in the game on stock units, and the one on new units with a small mod. The [verification log](#verification-log) says what was tested and what wasn't.
 
 ## 1. Where the numbers are
 
@@ -210,7 +211,64 @@ This part comes from one working mod, not from tests of our own on stock units.
 
 To give the upgrade to every new unit for free, also name it as pre-installed: `PreInstalledUpgradeData` on the first slot object, and `PreInstalledUpgradeIdentifier` on the second. It still has to be registered.
 
-## 7. Testing without restarting
+## 7. A new unit, and a button that calls it in
+
+Tested as one mod: each commander gets an ability that calls in a unit of its own. All names below are from that mod.
+
+### Copy the unit
+
+Copy the `UnitData` with `UnityEngine.Object.Instantiate`, set a new `name` and `_identifier`, change it, then call `Register()`. Do the same, before the unit, for every part you want to change:
+
+1. `WeaponSharedData` of each weapon
+2. `ModelData` in `Models`, `VehicleData` in `Vehicles`
+3. `UnitData`
+
+A part you don't copy is still shared with the stock unit. With all of them copied, fights between the stock units were identical with and without the mod.
+
+Wait until the game's data is there: a small `MonoBehaviour` that checks `UnitData.DataByName` in `Update` is enough.
+
+### Copy an ability that spawns a unit
+
+`abi_nec_skorpekhlduniq_spawn_skorpekh` works as a start for every faction. It is a `MultiStepAbilityData`: copy it like a unit, and look in `Steps[].Actions` for the `SpawnUnitActionConfigData`. Set your unit there (`UnitData`), and after `Register()` also in the simulation data (`SpawnUnitActionConfigSimulationData.UnitIdentifier`). Replace `ExecutionConditions` with an empty list, or you keep the original's.
+
+Then give it to a unit, in both lists:
+
+```csharp
+unit.UnitySystemData.Add(new AbilityLinkData { Ability = ability });
+unit.SimulationData.SystemData.Add(new AbilityLinkSimulationData { SimulationAbility = ability.GetSimulationData() });
+```
+
+### Give it a button
+
+**An ability without a button works in the test bench and for other code, but a player can't use it.** The buttons are a separate list, in the unit's `UIEntityData`. Look for that in the `UnitySystemData` of the unit, or else of its vehicle:
+
+```csharp
+var order = new ExecuteAbilityOrder { Ability = ability, Icon = ability.Icon };
+order.SimulationData = new ExecuteAbilityOrderSimulationData { SimulationAbilityData = ability.GetSimulationData() };
+order.Register();
+ui.GridElementsNew[slot].Orders.Add(order);      // a slot whose Orders are empty; create the list if it is null
+```
+
+On all commanders we looked at, slot 4 was free (they count from 0).
+
+### Give it a name
+
+The game builds the text keys from the ID, so register your texts under exactly these:
+
+| For | Keys |
+|---|---|
+| A unit | `ID_name`, `ID_description`, `ID_role` |
+| An ability | `tooltip_ID_title`, `tooltip_ID_content` |
+
+A copy has a new ID, so it has no texts until you add them. The override fields (`LocaKeyNameOverride`, `ToolTipLocaKeyNameOverride`) replace only the `ID` part: the rest is still added around it. Leave them empty.
+
+The texts are in `_baseTable` of the `LocalizationTextManager`, which is `_textManager` of the `LocalizationService`. Add a `LocalizedTextData` for each key. This covers the language in use at that moment; we didn't test changing it.
+
+### Which commander a player has
+
+The player picks the commander before the match, and the choice is in `BattleSlot.ChosenHeroIdentifiers`. An ability on the commander needs nothing more. To sell a unit from a building instead, add a build option ([section 4](#4-cost-and-build-time)); we haven't tested that.
+
+## 8. Testing without restarting
 
 A restart takes about two minutes, but almost everything here can be changed during a battle:
 
@@ -232,9 +290,9 @@ A restart takes about two minutes, but almost everything here can be changed dur
 
 Prefer a unit with only ranged weapons. Units that can also fight in close combat walk up to the target, and the numbers jump.
 
-The [test bench](../test-bench) does steps 1, 3, 4 and 5 for you: it places the units, gives the orders and logs their health, many times faster than real time.
+The [test bench](../test-bench) does steps 1, 3, 4 and 5 for you: it places the units, gives the orders and logs their health, many times faster than real time. It doesn't look at the interface: a unit or ability that passes there can still lack its button or its name.
 
-## 8. When a change does nothing
+## 9. When a change does nothing
 
 | What you see | Likely cause |
 |---|---|
@@ -246,6 +304,8 @@ The [test bench](../test-bench) does steps 1, 3, 4 and 5 for you: it places the 
 | `RemoveAbility` returns `false` | Wrong ID from `FillEntityAbilitiesInto` |
 | Your upgrade is never offered | Registered before the battle existed |
 | Another unit changed too | Shared weapon data |
+| Your ability works in the test bench, but has no button | It isn't in `GridElementsNew`. See [section 7](#give-it-a-button) |
+| A name shows as a key | The text is under another key. See [section 7](#give-it-a-name) |
 
 ## Sources
 
@@ -263,6 +323,11 @@ The [test bench](../test-bench) does steps 1, 3, 4 and 5 for you: it places the 
   - The stored cost of Scarabs, before and after clearing it. We read the value back, but didn't buy a unit.
   - A Skorpekh Lord spawned with the tag changed to `Hero`.
   - Listing the Skorpekh Lord's abilities, looking for one in its data, and removing it with the actor's ID.
+- **Tested in-game on 2027-01-02**, same build, offline, with a mod that gives commanders a unit to call in:
+  - All 13 skirmish commanders of the four factions called in the new unit, with its changed health.
+  - Two fights between the stock units it was copied from: the same checksums with and without the mod.
+  - The button, on a Chaplain and a Skorpekh Lord: missing without the entry in `GridElementsNew`, there with it, and pressing it from code brought the unit.
+  - The text keys, by looking them up in the game's table: the stock keys are found, and with an override the game asks for a key with the rest added around it. We didn't look at the result on screen.
 - **Seen working in the Hexmark mod, not tested separately**: firing in every direction while moving, and the upgrade section.
-- **Not tested**: build time, range and penetration changes, abilities removed from the unit's own data, weapons that aren't per minute, campaign, and multiplayer.
+- **Not tested**: selling a new unit from a building, build time, range and penetration changes, abilities removed from the unit's own data, weapons that aren't per minute, campaign, and multiplayer.
 - **Corrected**: an earlier version said that all weapon damage is per minute, that only the save and the cost have skirmish values, and that Squighog Boyz aren't `HeavyInfantry`. It also left out the flag that multipliers need.
