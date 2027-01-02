@@ -3,7 +3,7 @@ using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 
-namespace TestBench;
+namespace Headless;
 
 internal static class Native
 {

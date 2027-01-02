@@ -10,7 +10,7 @@ using Unity.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace TestBench;
+namespace Headless;
 
 internal static class NoGraphics
 {
@@ -34,7 +34,7 @@ internal static class NoGraphics
     {
         On = SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null;
         if (!On) return;
-        var h = new Harmony("dow4.testbench.nographics");
+        var h = new Harmony("dow4.headless.nographics");
         void P(string game, string ours) => h.Patch(AccessTools.Method(typeof(EntitiesGraphicsSystem), game), new HarmonyMethod(typeof(NoGraphics), ours));
         P(nameof(EntitiesGraphicsSystem.RegisterMesh), nameof(RegisterMesh)); P(nameof(EntitiesGraphicsSystem.RegisterMaterial), nameof(RegisterMaterial));
         P(nameof(EntitiesGraphicsSystem.UnregisterMesh), nameof(Skip)); P(nameof(EntitiesGraphicsSystem.UnregisterMaterial), nameof(Skip));
@@ -53,7 +53,7 @@ internal static class NoGraphics
         // Without a device a compute shader has no programs, and asking for one throws; running one does nothing.
         h.Patch(AccessTools.Method(typeof(ComputeShader), nameof(ComputeShader.FindKernel)), new HarmonyMethod(typeof(NoGraphics), nameof(FindKernel)));
         SkipEngineParts();
-        Plugin.L.LogInfo("No graphics device: rendering registrations are only written down.");
+        Shared.L.LogInfo("No graphics device: rendering registrations are only written down.");
     }
 
     private static uint Id(UnityEngine.Object o)

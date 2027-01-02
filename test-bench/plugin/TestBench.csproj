@@ -12,6 +12,10 @@
     <GameDir Condition="'$(GameDir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/DawnOfWar4/DawnOfWar4</GameDir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../shared/plugin/*.cs" LinkBase="shared" />
+    <Using Include="Headless" />
+  </ItemGroup>
+  <ItemGroup>
     <Reference Include="$(GameDir)/BepInEx/core/BepInEx.Core.dll" Private="false" />
     <Reference Include="$(GameDir)/BepInEx/core/BepInEx.Unity.IL2CPP.dll" Private="false" />
     <Reference Include="$(GameDir)/BepInEx/core/Il2CppInterop.Runtime.dll" Private="false" />

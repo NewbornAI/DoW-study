@@ -234,8 +234,6 @@ Without `run.json`, the plugin does nothing.
 | [`Match.cs`](plugin/Match.cs) | AI matches |
 | [`Game.cs`](plugin/Game.cs) | Starts a battle, runs the simulation, reads its state and checksums |
 | [`Loop.cs`](plugin/Loop.cs) | One job after the other, and the inbox of `live` |
-| [`Lean.cs`](plugin/Lean.cs), [`Native.cs`](plugin/Native.cs) | Leave out what nobody sees: less memory, faster start |
-| [`NoGraphics.cs`](plugin/NoGraphics.cs) | Keeps the game from crashing without a graphics device |
-| [`ProfileGuard.cs`](plugin/ProfileGuard.cs) | Keeps tests out of your XP, statistics and achievements |
+| [`shared/`](shared) | Running the game at all: private copies, no graphics, less memory, a faster start, no results for your profile. Made to be used by other benches too |
 
 [MIT license](../LICENSE), like the rest of this repository. It contains no game files.

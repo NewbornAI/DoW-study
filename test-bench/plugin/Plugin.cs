@@ -2,6 +2,7 @@
 // another, and writes log/<id>.jsonl for each and one line per job to results.jsonl.
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BepInEx;
@@ -25,7 +26,7 @@ public class Plugin : BasePlugin
 
     public override void Load()
     {
-        L = Log;
+        L = Shared.L = Log;
         var file = Path.Combine(Dir, "run.json");
         if (!File.Exists(file)) { L.LogInfo("No run.json: inert."); return; }
         try
@@ -34,7 +35,7 @@ public class Plugin : BasePlugin
             ProfileGuard.Install();
             NoGraphics.Install();
             Startup.SkipScreens();
-            if (Run.Lean) Lean.Install();
+            if (Run.Lean) Lean.Install(Run.Catalog || Run.Live ? null : Run.Runs.Select(x => x.Map));
             Shop.Install();
             Startup.AllowBackground();
             // The game repeats some errors thousands of times. Without a call stack for each, the log stays small.

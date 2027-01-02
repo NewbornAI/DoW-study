@@ -19,7 +19,7 @@ Everything here is for offline skirmishes on build `27447005`.
 
 ## 1. Protect the Profile
 
-*Source: [`ProfileGuard.cs`](../test-bench/plugin/ProfileGuard.cs)*
+*Source: [`ProfileGuard.cs`](../test-bench/shared/plugin/ProfileGuard.cs)*
 
 If you build your own, do this before anything else. `GameResultService$$OnUpdate` (`0x180775160`) notices the end of a match and writes the results.
 
@@ -32,7 +32,7 @@ More on this service: [Multiplayer, lobbies and modding safety](multiplayer-and-
 
 ## 2. Run Without Graphics
 
-*Source: [`NoGraphics.cs`](../test-bench/plugin/NoGraphics.cs)*
+*Source: [`NoGraphics.cs`](../test-bench/shared/plugin/NoGraphics.cs)*
 
 Start the game with `-batchmode -nographics`. Without a graphics device, several systems still try to register or prepare things to draw, and crash or flood the log. Apply these patches only when `SystemInfo.graphicsDeviceType` is `Null`:
 
@@ -107,7 +107,7 @@ These actions do what they are told without asking whether a player could. So th
 
 ## 5. Leave Out What Nobody Sees
 
-*Source: [`Lean.cs`](../test-bench/plugin/Lean.cs), [`Startup.cs`](../test-bench/plugin/Startup.cs), [`Native.cs`](../test-bench/plugin/Native.cs)*
+*Source: [`Lean.cs`](../test-bench/shared/plugin/Lean.cs), [`Startup.cs`](../test-bench/shared/plugin/Startup.cs), [`Native.cs`](../test-bench/shared/plugin/Native.cs)*
 
 Without a window, much of the game's work is wasted, so the bench leaves it out. `run --full` turns this off. In our tests, this saved about 2 GB of memory per game and about half a minute of start time. Match speed stayed the same.
 

@@ -1,6 +1,6 @@
 // Leaves out what nobody sees. The game has switches of its own for most of what it only shows (GameConfiguration): they are set
-// here by name, in memory only, before each job. Whether a match stays the same is not assumed: play it with and without --full
-// and with "checksums", then ./bench.py compare the two runs.
+// here by name, in memory only, before each match. Whether a match stays the same is not assumed: play it with and without this
+// and compare the game's own checksums.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,11 +15,12 @@ using KingArt.BattleLib.Util;
 using KingArt.GameCore.ApplicationState;
 using UnityEngine;
 
-namespace TestBench;
+namespace Headless;
 
 internal static class Lean
 {
     private static bool _said;
+    private static HashSet<string> _maps;
 
     // Left alone because the simulation may listen to them: DisableCombatDirector, ProjectilesDisabled, EnableCoDiVehicleSteering, SgModelsCanAppplyForcesInCodi.
     private const string Off = "PRELOAD_SPEAKERPORTRAITS PRELOAD_ENDSCREEN_PORTRAITS PRELOAD_MODELDATA PRELOAD_MODEL_VFX PRELOAD_VEHICLEDATA PRELOAD_VEHICLE_VFX PRELOAD_STRUCTURES "
@@ -31,7 +32,8 @@ internal static class Lean
         + "DisableStealthVisualization DisableArmorOfContemptVisualization DisableExplosionVFX DisableCombatDirectorVFX_SFX DisableGroundIndicators";
 
     /// <summary>The game times some hundred parts of every tick for a developers' overlay that nobody opens: about a twentieth of the simulation's time.</summary>
-    public static void Install()
+    /// <param name="maps">The only maps that will be played; null: any.</param>
+    public static void Install(IEnumerable<string> maps)
     {
         const string game = "GameAssembly.dll", nothing = "31 c0 0f 1f 00"; // instead of the call that reads the clock: 0
         Native.Change(game, 0x3080738, "e8 b3 34 3e fd", nothing, "PerformanceTracker.Push");
@@ -41,10 +43,11 @@ internal static class Lean
         // The interface builds its widgets in stock, over 100,000 objects in a match: none in stock (the count to build becomes 0), made when asked for.
         Native.Change(game, 0x3b9f436, "44 8b d2 4c 8b c9", "45 31 d2", "InstancePool.PreloadInstances");
         Native.Change(game, 0xbd4050, "48 89 5c 24 08 48 89 74 24 18", "c3", "NoosphereNetworkVisualOverlay.Update"); // draws only, and without effects it fails in every frame
-        var h = new Harmony("dow4.testbench.lean");
+        var h = new Harmony("dow4.headless.lean");
         h.Patch(AccessTools.Method(typeof(ShowLaunchSequenceTask), nameof(ShowLaunchSequenceTask.Run)), new HarmonyMethod(typeof(Lean), nameof(NoFlight)));
-        h.Patch(AccessTools.Method(typeof(BattleSerializationUtil), nameof(BattleSerializationUtil.GetAllScenarioConfigNames)), postfix: new HarmonyMethod(typeof(Lean), nameof(OurMaps)));
-        Plugin.L.LogInfo("Lean: the game's own time keeping and the stock of widgets are off.");
+        _maps = maps == null ? null : new HashSet<string>(maps);
+        if (_maps != null) h.Patch(AccessTools.Method(typeof(BattleSerializationUtil), nameof(BattleSerializationUtil.GetAllScenarioConfigNames)), postfix: new HarmonyMethod(typeof(Lean), nameof(OurMaps)));
+        Shared.L.LogInfo("Lean: the game's own time keeping and the stock of widgets are off.");
     }
 
     /// <summary>The flight to the planet before a first match.</summary>
@@ -53,15 +56,14 @@ internal static class Lean
     /// <summary>The start reads the files of every map and mission of the game: seven seconds. Of ours only, and of those that our own maps are made from.</summary>
     private static void OurMaps(Il2CppSystem.Collections.Generic.List<string> __result)
     {
-        var want = new HashSet<string>(Plugin.Run.Runs.Select(x => x.Map));
+        var want = new HashSet<string>(_maps);
         var made = Path.Combine(Paths.BepInExRootPath, "DoW4MapLoader", "maps");
         if (Directory.Exists(made)) foreach (var f in Directory.GetFiles(made, "*.dow4map")) { using var d = JsonDocument.Parse(File.ReadAllText(f)); want.Add(d.RootElement.GetProperty("base").GetString()); }
-        if (Plugin.Run.Catalog || Plugin.Run.Live) return;
         var all = __result.Count; var keep = new List<string>();
         for (var i = 0; i < all; i++) if (want.Contains(Path.GetFileNameWithoutExtension(__result[i]))) keep.Add(__result[i]);
-        if (keep.Count == 0) { Plugin.L.LogWarning($"Lean: none of our maps among the game's {all}, all stay"); return; }
+        if (keep.Count == 0) { Shared.L.LogWarning($"Lean: none of our maps among the game's {all}, all stay"); return; }
         __result.Clear(); foreach (var x in keep) __result.Add(x);
-        Plugin.L.LogInfo($"Lean: {keep.Count} of {all} maps: {string.Join(", ", keep)}");
+        Shared.L.LogInfo($"Lean: {keep.Count} of {all} maps: {string.Join(", ", keep)}");
     }
 
     private static string _state;
@@ -73,10 +75,10 @@ internal static class Lean
     {
         var now = state?.ToString() ?? "nothing yet";
         if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
-        if (UnityEngine.Application.targetFrameRate != -1) { Plugin.L.LogInfo($"Lean: {UnityEngine.Application.targetFrameRate} frames a second was the limit"); UnityEngine.Application.targetFrameRate = -1; }
+        if (UnityEngine.Application.targetFrameRate != -1) { Shared.L.LogInfo($"Lean: {UnityEngine.Application.targetFrameRate} frames a second was the limit"); UnityEngine.Application.targetFrameRate = -1; }
         var t = Time.realtimeSinceStartupAsDouble;
         if (_state == now) return;
-        Plugin.L.LogInfo($"Start: {now} at {t:0.0}s, {Time.frameCount - _frame} frames in {t - _at:0.0}s before it");
+        Shared.L.LogInfo($"Start: {now} at {t:0.0}s, {Time.frameCount - _frame} frames in {t - _at:0.0}s before it");
         _state = now; _frame = Time.frameCount; _at = t;
     }
 
@@ -97,6 +99,6 @@ internal static class Lean
             p.SetValue(g, value);
             if ((bool)p.GetValue(g) != value) throw new Exception($"lean: {name} does not stay {value}");
         }
-        if (!_said) { _said = true; Plugin.L.LogInfo("Lean: " + string.Join(", ", was)); }
+        if (!_said) { _said = true; Shared.L.LogInfo("Lean: " + string.Join(", ", was)); }
     }
 }
