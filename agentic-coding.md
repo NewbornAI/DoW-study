@@ -39,16 +39,33 @@ Skills are instructions your agent loads when needed. Install few, and read them
 
 To choose from the first collection: `npx skills@latest add mattpocock/skills`
 
+## Security
+
+**Your agent can read, change and send whatever your user account can.** It can also be tricked: a web page, an issue or a downloaded mod may contain instructions that it follows by mistake.
+
+- **Keep passwords and keys out of the project and the chat.** `.gitignore` stops Git from publishing a file; it doesn't stop the agent from reading it.
+- **Turn on the sandbox and block your secret files**, as shown below.
+- **Read a command before you approve it.** Take extra care with downloads, deletions, and anything outside the project.
+- **Check skills, MCP servers and mods before you install them.** They can run code with your account's rights.
+- **Leaked a key? Revoke it first**, then clean up. Deleting the commit isn't enough.
+
+| | Sandbox | Block secret files | Never on your own PC |
+|---|---|---|---|
+| Claude Code | Off by default. Run `/sandbox`. On Windows it needs WSL2 ([docs](https://code.claude.com/docs/en/sandboxing)) | In `~/.claude/settings.json`: `"permissions": {"deny": ["Read(//**/.env)", "Read(~/.ssh/**)"]}` ([docs](https://code.claude.com/docs/en/permissions)) | `--dangerously-skip-permissions` |
+| Codex | Keep the `Auto` preset: it writes only in the project, with no network, and asks for more ([docs](https://learn.chatgpt.com/docs/agent-approvals-security)) | A permission profile with `"deny"` rules, in beta ([docs](https://learn.chatgpt.com/docs/permissions)) | `--yolo` |
+
+These limit accidents, not a determined attacker: a script can still get around Claude Code's `Read` rules. For code you don't trust, use a virtual machine.
+
 ## Privacy
 
-**Your agent sends your prompts and the files it reads to its provider.** Keep passwords and private files out of its reach. Two more things are often on by default on personal plans: usage statistics, and training on your conversations.
+**Your agent sends your prompts and the files it reads to its provider.** Two more things are often on by default on personal plans: usage statistics, and training on your conversations.
 
 | | Turn off usage statistics | Turn off training |
 |---|---|---|
 | Claude Code | Set `DISABLE_TELEMETRY=1` and `DISABLE_ERROR_REPORTING=1` ([docs](https://code.claude.com/docs/en/data-usage)) | [Claude privacy settings](https://claude.ai/settings/data-privacy-controls) |
 | Codex | In `~/.codex/config.toml`, set `enabled = false` under `[analytics]` ([docs](https://developers.openai.com/codex/config-advanced)) | ChatGPT: Settings > Data controls > "Improve the model for everyone" ([docs](https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt)) |
 
-Checked on 2027-01-02. Settings move, so check the docs.
+Both tables were checked on 2027-01-02. Settings move, so check the docs.
 
 ## Where to run it
 
@@ -86,4 +103,4 @@ When the user asks for help setting up their project:
    - start the game, and change files in its folder (ask)
    - merge, publish, delete, or spend money (ask)
 3. Show the answers, then save them in `.agents/local.md` in the user's project. Add that file to `.gitignore`, and a line to `AGENTS.md`: "Read `.agents/local.md` when present."
-4. Offer to set the tool's own permissions to match. The file is only a reminder; permissions are what block an action.
+4. Offer to set the tool's own permissions to match, and its sandbox and blocked files as in [Security](#security). The file is only a reminder; permissions are what block an action.
