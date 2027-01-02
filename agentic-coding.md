@@ -44,9 +44,11 @@ To choose from the first collection: `npx skills@latest add mattpocock/skills`
 **Your agent can read, change and send whatever your user account can.** It can also be tricked: a web page, an issue or a downloaded mod may contain instructions that it follows by mistake.
 
 - **Keep passwords and keys out of the project and the chat.** `.gitignore` stops Git from publishing a file; it doesn't stop the agent from reading it.
+- **Let a script use the key.** The script reads it from a file outside the project and never prints it; the agent only runs the script. A key shown once stays in the session's log.
 - **Turn on the sandbox and block your secret files**, as shown below.
 - **Read a command before you approve it.** Take extra care with downloads, deletions, and anything outside the project.
 - **Check skills, MCP servers and mods before you install them.** They can run code with your account's rights.
+- **Scan before you publish**: [`gitleaks git .`](https://github.com/gitleaks/gitleaks) searches the whole history for keys.
 - **Leaked a key? Revoke it first**, then clean up. Deleting the commit isn't enough.
 
 | | Sandbox | Block secret files | Never on your own PC |
