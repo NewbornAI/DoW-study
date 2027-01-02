@@ -251,6 +251,8 @@ ui.GridElementsNew[slot].Orders.Add(order);      // a slot whose Orders are empt
 
 On all commanders we looked at, slot 4 was free (they count from 0).
 
+The copied ability keeps its original's picture, here a Necron one. For another faction, set a fitting `Icon` from one of its own abilities.
+
 ### Give it a name
 
 The game builds the text keys from the ID, so register your texts under exactly these:
@@ -328,6 +330,7 @@ The [test bench](../test-bench) does steps 1, 3, 4 and 5 for you: it places the 
   - Two fights between the stock units it was copied from: the same checksums with and without the mod.
   - The button, on a Chaplain and a Skorpekh Lord: missing without the entry in `GridElementsNew`, there with it, and pressing it from code brought the unit.
   - The text keys, by looking them up in the game's table: the stock keys are found, and with an override the game asks for a key with the rest added around it. We didn't look at the result on screen.
+  - An agent that had only a player's one-sentence idea, these notes and dow-STC's guides built such a mod again: units, buttons and texts passed the same checks.
 - **Seen working in the Hexmark mod, not tested separately**: firing in every direction while moving, and the upgrade section.
-- **Not tested**: selling a new unit from a building, build time, range and penetration changes, abilities removed from the unit's own data, weapons that aren't per minute, campaign, and multiplayer.
+- **Not tested**: another icon on a copied ability, selling a new unit from a building, build time, range and penetration changes, abilities removed from the unit's own data, weapons that aren't per minute, campaign, and multiplayer.
 - **Corrected**: an earlier version said that all weapon damage is per minute, that only the save and the cost have skirmish values, and that Squighog Boyz aren't `HeavyInfantry`. It also left out the flag that multipliers need.
