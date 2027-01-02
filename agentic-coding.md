@@ -28,9 +28,31 @@ Skills are instructions your agent loads when needed. Install few, and read them
 |---|---|
 | [grilling](https://github.com/mattpocock/skills/tree/main/skills/productivity/grilling) | Get questioned about a plan before building it |
 | [improve-codebase-architecture](https://github.com/mattpocock/skills/tree/main/skills/engineering/improve-codebase-architecture) | Find what to restructure once a project has grown. Also install `codebase-design`, `grilling` and `domain-modeling` |
-| `/doctor` | Check your setup. Built into Claude Code, nothing to install |
+| `/doctor` in Claude Code | Check your installation, instructions and skills. Built in |
+| `codex doctor` in a terminal | Check your Codex installation, login and connection. Built in |
+
+`codex doctor` doesn't review your instructions. Ask Codex: "Check my `AGENTS.md` and skills for dead links, contradictions and things you don't need. Propose changes, don't apply them."
 
 To choose from the first collection: `npx skills@latest add mattpocock/skills`
+
+## Privacy
+
+**Your agent sends your prompts and the files it reads to its provider.** Keep passwords and private files out of its reach. Two more things are often on by default on personal plans: usage statistics, and training on your conversations.
+
+| | Turn off usage statistics | Turn off training |
+|---|---|---|
+| Claude Code | Set `DISABLE_TELEMETRY=1` and `DISABLE_ERROR_REPORTING=1` ([docs](https://code.claude.com/docs/en/data-usage)) | [Claude privacy settings](https://claude.ai/settings/data-privacy-controls) |
+| Codex | In `~/.codex/config.toml`, set `enabled = false` under `[analytics]` ([docs](https://developers.openai.com/codex/config-advanced)) | ChatGPT: Settings > Data controls > "Improve the model for everyone" ([docs](https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt)) |
+| Devin | No switch found in its security page | Settings > General > Data controls & privacy > "Allow training", paid plans only ([docs](https://docs.devin.ai/admin/security)) |
+
+Checked on 2027-01-02. Settings move, so check the docs.
+
+## Other places to work
+
+- [Devin Desktop](https://devin.ai/desktop): a code editor with its own agent.
+- [VSCodium](https://vscodium.com): VS Code with Microsoft's telemetry disabled. Add the official [Claude Code](https://open-vsx.org/extension/Anthropic/claude-code) or [Codex](https://open-vsx.org/extension/openai/chatgpt) extension.
+
+Changing editor doesn't change what an extension sends: the settings above still apply.
 
 ## GitHub
 
