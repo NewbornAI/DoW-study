@@ -9,12 +9,16 @@
 3. **Ask for a design proposal**: an HTML page with mockups and incremental steps. Fix what's wrong before building.
 4. **Give each step an automated test** with an unambiguous result. See it fail first.
 5. **Implement one step at a time.**
-6. **Ask a fresh session to break the critical paths.** Still failing after three rounds? Change the approach.
+6. **Ask a fresh subagent to break the critical paths.** It hasn't seen the work, so it doesn't take it for granted. Still failing after three rounds? Change the approach.
 7. **Test it yourself and read bug reports.** Each confirmed bug becomes a test.
 
 Small task? Skip 2, 3 and 6.
 
-**Start a new session for each task.** Keep what every session must know in a short `AGENTS.md`.
+**Start a new session for each task, and write down what the next one needs.** Agents forget when a session ends or its history gets compacted.
+
+- `AGENTS.md`: what every session must know. Keep it short.
+- `STATUS.md`: what's done, what's next, what's blocked. Update it with each commit.
+- Stopping halfway? Ask for a handoff note: the goal, what was tried, what was decided and why, and the next step.
 
 **Give freedom by what can be undone.** Commits are free; publishing and deleting need your yes.
 
@@ -75,7 +79,7 @@ One topic per pull request. Say what changed, how you checked it and on which ga
 
 When the user asks for help setting up their project:
 
-1. Look at what exists: repository, remote, `AGENTS.md`, tests, skills. Propose only what's missing, and wait for approval.
+1. Look at what exists: repository, remote, `AGENTS.md`, `STATUS.md`, tests, skills. Propose only what's missing, and wait for approval.
 2. Ask what you may do without asking, with a recommended answer for each:
    - commit, and push to a working branch (yes)
    - install tools and skills (ask)
